@@ -90,7 +90,7 @@ describe("generateText provider chain", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const result = await ask();
-    expect(result).toMatchObject({ provider: "Groq", model: "llama-3.3-70b-versatile" });
+    expect(result).toMatchObject({ provider: "Groq", model: "openai/gpt-oss-120b" });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 

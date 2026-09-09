@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   Terminal,
+  Users,
   UserRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -30,7 +31,7 @@ export type DashboardView = "overview" | "profile" | "analytics" | "sync";
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to: "/dashboard" | "/log" | "/settings" | "/about";
+  to: "/dashboard" | "/log" | "/settings" | "/about" | "/team";
   view?: DashboardView;
 };
 
@@ -48,6 +49,7 @@ const SECTIONS: { heading: string; items: NavItem[] }[] = [
     heading: "Your data",
     items: [
       { label: "Daily log", icon: PenLine, to: "/log" },
+      { label: "Team", icon: Users, to: "/team" },
       { label: "Settings", icon: Settings, to: "/settings" },
       { label: "What's measured", icon: BookOpen, to: "/about" },
     ],

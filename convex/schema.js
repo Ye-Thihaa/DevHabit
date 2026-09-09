@@ -124,6 +124,11 @@ export default defineSchema({
     // "migrated"  — carried over from the old self-reported githubCommits field
     detailLevel: v.union(v.literal("calendar"), v.literal("detailed"), v.literal("migrated")),
     fetchedAt: v.number(),
+    // Fabricated by convex/seedAdmin.js to fill demo gaps — never set by
+    // convex/github.js. Same honesty contract as dailyLogs.isSeeded: every
+    // read path that reports a number carries this through rather than
+    // presenting a generated row as an observed one.
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_user_and_date", ["userId", "date"])
     .index("by_user", ["userId"]),
@@ -222,8 +227,45 @@ export default defineSchema({
     // difference; more means the delta covers a gap and is not a day's work.
     daysSincePrevious: v.optional(v.number()),
     fetchedAt: v.number(),
+    // Fabricated by convex/seedAdmin.js to fill demo gaps — never set by
+    // convex/leetcode.js. Same honesty contract as dailyLogs.isSeeded.
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_user_and_date", ["userId", "date"])
+    .index("by_user", ["userId"]),
+
+  // LAYER 4 — collaboration overlay. Teams reference existing userIds; no
+  // existing table changes shape for this. A PM only ever sees measured data
+  // and derived *levels* through this layer — never dailyLogs fields, never
+  // a raw burnout score/components — enforced in convex/teams.js at the
+  // query itself, not just hidden in the UI.
+  teams: defineTable({
+    name: v.string(),
+    ownerId: v.id("users"),
+    // "owner/repo", once linked or created through convex/teams.js. GitHub
+    // API calls for this still go through the single deployment-wide
+    // GITHUB_TOKEN (see convex/github.js) — there is no per-user OAuth token
+    // stored anywhere in this app, so a repo created here is created under
+    // that token's account, not literally "as" the PM.
+    githubRepoFullName: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
+
+  teamMembers: defineTable({
+    teamId: v.id("teams"),
+    // Kept even after joining — the invite was addressed to this email
+    // regardless of what the account ends up being.
+    email: v.string(),
+    userId: v.optional(v.id("users")),
+    role: v.union(v.literal("pm"), v.literal("member")),
+    status: v.union(v.literal("pending"), v.literal("active")),
+    // Cleared once accepted — a used invite link should stop working.
+    inviteToken: v.optional(v.string()),
+    invitedAt: v.number(),
+    joinedAt: v.optional(v.number()),
+  })
+    .index("by_team", ["teamId"])
+    .index("by_invite_token", ["inviteToken"])
     .index("by_user", ["userId"]),
 
   // LAYER 2 — ingestion audit. Every backfill/sync appends one row, including

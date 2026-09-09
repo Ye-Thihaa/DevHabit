@@ -18,7 +18,10 @@ const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_MODEL = "claude-opus-5";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile";
+// llama-3.3-70b-versatile was deprecated by Groq for free/dev-tier accounts
+// on 2026-06-17; this is their recommended replacement. Override with the
+// GROQ_MODEL env var if Groq deprecates this one too — no redeploy needed.
+const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
 
 // Thrown when a provider couldn't answer for reasons that have nothing to
 // do with the prompt — the next provider in the chain gets a turn.

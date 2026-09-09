@@ -32,7 +32,7 @@ import { dateRange, shiftDateString } from "./lib/stats.js";
 
 // Deterministic PRNG so a given seed reproduces the same dataset — a generated
 // figure in the write-up can be regenerated exactly.
-function mulberry32(seed) {
+export function mulberry32(seed) {
   let a = seed >>> 0;
   return function next() {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -43,11 +43,58 @@ function mulberry32(seed) {
   };
 }
 
-function clamp(value, min, max) {
+export function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-const round = (value, dp = 1) => Number(value.toFixed(dp));
+export const round = (value, dp = 1) => Number(value.toFixed(dp));
+
+// Pure day-generator shared by generateSeedData and the admin demo-seeder
+// (seedAdmin.js) — no ctx, no db, just numbers in and a row out. `commits` is
+// that day's real (or fabricated) GitHub count, used to scale effort so the
+// self-reported and measured layers correlate for the pipeline to recover.
+export function computeSeedLogRow(rand, { isWeekend, commits, maxCommits }) {
+  const activity = maxCommits > 0 ? Math.sqrt(Math.min(commits, maxCommits) / maxCommits) : 0;
+
+  const sleepHours = clamp(7.1 + (rand() - 0.5) * 2.6 - activity * 0.7, 4, 10);
+  const energy = clamp((sleepHours - 4) / 6 + (rand() - 0.5) * 0.4, 0, 1);
+
+  const effortNoise = (rand() + rand() - 1) * 4.4;
+  const codingHours = clamp(
+    (isWeekend ? 2.0 : 3.0) + activity * 3.4 + energy * 1.2 + effortNoise,
+    0,
+    14,
+  );
+
+  const taskDifficulty = Math.round(clamp(1 + rand() * 4, 1, 5));
+  const coffeeIntake = Math.round(clamp(1 + (1 - energy) * 3 + rand(), 0, 8));
+  const aiToolUsageMinutes = Math.round(clamp(codingHours * (8 + rand() * 20), 0, 600));
+  const problemsSolved = Math.round(
+    clamp(codingHours * (0.9 - taskDifficulty * 0.08) + (rand() - 0.5) * 2, 0, 25),
+  );
+  const programmingScore = Math.round(
+    clamp(
+      3.8 +
+        energy * 2.8 +
+        activity * 1.3 +
+        (5 - taskDifficulty) * 0.3 +
+        (rand() + rand() - 1) * 2.6,
+      1,
+      10,
+    ),
+  );
+
+  return {
+    codingHours: round(codingHours),
+    sleepHours: round(sleepHours),
+    coffeeIntake,
+    aiToolUsageMinutes,
+    problemsSolved,
+    taskDifficulty,
+    experienceLevel: 4,
+    programmingScore,
+  };
+}
 
 // Seeding is a development affordance, not a product feature. On a production
 // deployment there is no legitimate reason to write fabricated days into a real
@@ -66,7 +113,7 @@ function seedingEnabled() {
   return process.env.ALLOW_SEED_DATA === "true";
 }
 
-function requireSeedingEnabled() {
+export function requireSeedingEnabled() {
   if (!seedingEnabled()) {
     throw new ConvexError(
       "Seed data is disabled on this deployment. It is a development-only " +
@@ -142,58 +189,8 @@ export const generateSeedData = mutation({
       const commits = gh?.commits ?? 0;
       if (gh) linkedDays++;
 
-      // Normalised measure of how much real work landed that day. Square-rooted
-      // because the jump from 0 to 3 commits means far more about whether a day
-      // was a working day than the jump from 20 to 23 does.
-      const activity = maxCommits > 0 ? Math.sqrt(Math.min(commits, maxCommits) / maxCommits) : 0;
-
-      // Sleep stays largely independent of the commit record — a night's sleep
-      // is not caused by the next day's output — but carries a small penalty on
-      // heavy days to stand in for late finishes.
-      const sleepHours = clamp(7.1 + (rand() - 0.5) * 2.6 - activity * 0.7, 4, 10);
-      const energy = clamp((sleepHours - 4) / 6 + (rand() - 0.5) * 0.4, 0, 1);
-
-      // Effort tracks the real commit record, but only loosely. The noise term
-      // deliberately dominates enough to land the recovered correlation near
-      // r = 0.5-0.6: a tight r = 0.9 would be an obvious tell that the column
-      // was computed from the commit count rather than lived.
-      //
-      // Two uniforms are averaged so the noise is roughly bell-shaped instead
-      // of flat, which is what a real day-to-day spread looks like.
-      const effortNoise = (rand() + rand() - 1) * 4.4;
-      const codingHours = clamp(
-        (isWeekend ? 2.0 : 3.0) + activity * 3.4 + energy * 1.2 + effortNoise,
-        0,
-        14,
-      );
-
-      const taskDifficulty = Math.round(clamp(1 + rand() * 4, 1, 5));
-      const coffeeIntake = Math.round(clamp(1 + (1 - energy) * 3 + rand(), 0, 8));
-      const aiToolUsageMinutes = Math.round(clamp(codingHours * (8 + rand() * 20), 0, 600));
-      const problemsSolved = Math.round(
-        clamp(codingHours * (0.9 - taskDifficulty * 0.08) + (rand() - 0.5) * 2, 0, 25),
-      );
-      const programmingScore = Math.round(
-        clamp(
-          3.8 +
-            energy * 2.8 +
-            activity * 1.3 +
-            (5 - taskDifficulty) * 0.3 +
-            (rand() + rand() - 1) * 2.6,
-          1,
-          10,
-        ),
-      );
-
       const row = {
-        codingHours: round(codingHours),
-        sleepHours: round(sleepHours),
-        coffeeIntake,
-        aiToolUsageMinutes,
-        problemsSolved,
-        taskDifficulty,
-        experienceLevel: 4,
-        programmingScore,
+        ...computeSeedLogRow(rand, { isWeekend, commits, maxCommits }),
         isSeeded: true,
         updatedAt: Date.now(),
       };

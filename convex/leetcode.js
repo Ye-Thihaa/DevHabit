@@ -90,7 +90,7 @@ export function deltaFrom(totals, previous) {
   };
 }
 
-async function fetchProfile(username) {
+export async function fetchProfile(username) {
   let response;
   try {
     response = await fetch(LEETCODE_GRAPHQL, {
@@ -207,6 +207,41 @@ export const syncNow = action({
     const username = await ctx.runQuery(internal.leetcode.getUsernameFor, { userId });
     if (!username) {
       throw new ConvexError("Add your LeetCode username in Settings before syncing.");
+    }
+
+    try {
+      const totals = await fetchProfile(username);
+      const result = await ctx.runMutation(internal.leetcode.writeSnapshot, {
+        userId,
+        date: todayString(),
+        ...totals,
+      });
+      await ctx.runMutation(internal.leetcode.recordSyncRun, { userId, status: "ok" });
+      return result;
+    } catch (err) {
+      const message = err instanceof ConvexError ? String(err.data) : `Sync failed: ${err.message}`;
+      await ctx.runMutation(internal.leetcode.recordSyncRun, {
+        userId,
+        status: "error",
+        message: message.slice(0, 300),
+      });
+      throw err instanceof ConvexError ? err : new ConvexError(message);
+    }
+  },
+});
+
+// Admin/CLI path — same real fetch-and-write as syncNow, but takes userId
+// directly instead of reading it off an authenticated session. Used to seed
+// a demo account's *real* current total before seedAdmin.js fabricates the
+// history leading up to it.
+//
+//   npx convex run leetcode:adminSyncNow '{"userId":"..."}'
+export const adminSyncNow = internalAction({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const username = await ctx.runQuery(internal.leetcode.getUsernameFor, { userId });
+    if (!username) {
+      throw new ConvexError("This user has no leetcodeUsername set yet.");
     }
 
     try {
