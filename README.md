@@ -7,6 +7,15 @@ predictions, data-quality reporting, and a burnout risk score on a dashboard.
 Stack: TanStack Start (React) frontend + Convex (backend/DB/auth), GitHub
 OAuth login via `@convex-dev/auth`.
 
+## CI/CD Pipeline
+
+Every push to `dev` or `main` triggers a GitLab pipeline with two stages:
+
+- **build** — `npm ci && npm run build` (also type-checks the whole project)
+- **test** — `npm ci && npm test` (runs the Vitest suite)
+
+`main` and `dev` are both protected branches — no force-pushes, no silent
+history rewrites. See [CHANGELOG.md](./CHANGELOG.md) for tagged releases.
 ## Prerequisites
 
 - Node.js 20+
