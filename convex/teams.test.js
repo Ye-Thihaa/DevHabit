@@ -228,7 +228,7 @@ describe("getTeamOverview — privacy boundary", () => {
     expect(serialized).not.toMatch(/"score"|"components"/);
 
     const memberRow = overview.members.find((m) => m.email === "dev@example.com");
-    expect(memberRow.commits).toBe(29); // 7-day overview window × 4 commits/day
+    expect(memberRow.commits).toBe(28); // 7-day overview window × 4 commits/day
     expect(["low", "moderate", "high", null]).toContain(memberRow.burnoutLevel);
   });
 
