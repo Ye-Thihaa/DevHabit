@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 
 import { AppShell } from "@/components/app-shell";
@@ -48,6 +57,7 @@ import type { IssueResult } from "./issueTypes";
 import { CitizenCard, CitizenPicker } from "./CitizenCard";
 import { createCitizenDefinitions, effectiveTownCount } from "./citizenBehaviors";
 import type { CitizenInfo, VisitorCitizen } from "./citizenBehaviors";
+import { initialReplayState, replayIsPlaying, replayReducer } from "./replay";
 
 const CityScene = lazy(() => import("@/components/code-city/CityScene"));
 
@@ -103,7 +113,13 @@ export function CodeCityPage() {
   const rangeWeeks = view.range;
   const setRangeWeeks = (range: number) => patch({ range, week: range - 1 });
   const weekIndex = view.week;
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [replay, dispatchReplay] = useReducer(replayReducer, initialReplayState);
+  const isPlaying = replayIsPlaying(replay);
+  const toggleReplay = () => dispatchReplay({ type: "toggle" });
+  const setTourPlaying = useCallback(
+    (playing: boolean) => dispatchReplay({ type: "tour", playing }),
+    [],
+  );
   const speed = view.speed;
   const setSpeed = (speed: number) => patch({ speed });
   const lowDetail = view.low;
@@ -512,7 +528,7 @@ export function CodeCityPage() {
           logins={logins}
           onMode={setMode}
           onMember={selectMember}
-          onPlaying={setIsPlaying}
+          onPlaying={setTourPlaying}
           onTouring={setTouring}
           onCitizenRide={tourCitizenRide}
         />
@@ -564,7 +580,7 @@ export function CodeCityPage() {
             onColorMetricChange={setColorMetric}
             onHeightMetricChange={setHeightMetric}
             onLowDetailChange={setLowDetail}
-            onPlayPause={() => setIsPlaying((playing) => !playing)}
+            onPlayPause={toggleReplay}
             onRangeWeeksChange={handleRangeChange}
             onResetCamera={resetView}
             onSpeedChange={setSpeed}
@@ -587,11 +603,7 @@ export function CodeCityPage() {
         >
           <section className="min-w-0 space-y-3" aria-label="3D Code City visualization">
             <div className="flex flex-wrap items-center gap-2" aria-label="Scene controls">
-              <Button
-                variant="secondary"
-                className="h-11"
-                onClick={() => setIsPlaying((playing) => !playing)}
-              >
+              <Button variant="secondary" className="h-11" onClick={toggleReplay}>
                 {isPlaying ? <Pause /> : <Play />}
                 {isPlaying ? "Pause replay" : "Replay activity"}
               </Button>

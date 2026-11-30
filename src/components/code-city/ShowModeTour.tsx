@@ -26,6 +26,7 @@ export function ShowModeTour({
     if (!enabled || reducedMotion) {
       setTouring(false);
       onTouring(false);
+      onPlaying(false);
       return;
     }
     lastInteraction.current = Date.now();
@@ -55,6 +56,8 @@ export function ShowModeTour({
     return () => {
       window.clearInterval(timer);
       events.forEach((name) => window.removeEventListener(name, stop));
+      onTouring(false);
+      onPlaying(false);
     };
   }, [enabled, reducedMotion, logins, onMode, onMember, onPlaying, onTouring, onCitizenRide]);
   if (!enabled) return null;
