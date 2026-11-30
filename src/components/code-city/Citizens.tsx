@@ -472,7 +472,6 @@ export function Citizens({
             <Html center style={{ pointerEvents: "none" }}>
               <span className="block whitespace-nowrap rounded-md bg-slate-950 px-2 py-1 text-xs text-white">
                 {definition.name}
-                {definition.kind === "demo" ? " · demo" : ""}
               </span>
             </Html>
           </group>

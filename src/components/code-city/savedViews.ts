@@ -2,6 +2,7 @@ import { z } from "zod";
 import { useCallback } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { SetStateAction } from "react";
+import teamMembers from "./team.json";
 export const citySearchSchema = z.object({
   mode: z.enum(["city", "galaxy", "split"]).catch("city"),
   height: z.enum(["linesChanged", "complexity"]).catch("linesChanged"),
@@ -14,8 +15,11 @@ export const citySearchSchema = z.object({
     .catch(1),
   low: z.boolean().catch(false),
   kid: z.boolean().catch(true),
-  crew: z.boolean().catch(true),
-  member: z.string().max(100).catch(""),
+  member: z
+    .string()
+    .max(100)
+    .refine((login) => !login || teamMembers.some((person) => person.login === login))
+    .catch(""),
   module: z.string().max(200).catch(""),
 });
 export type CitySearch = z.infer<typeof citySearchSchema>;

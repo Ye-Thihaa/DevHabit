@@ -6,6 +6,7 @@ import type {
   RepoNode,
   WeeklyBucket,
 } from "./types";
+import teamMembers from "./team.json";
 
 const REPO_NAMES = ["DevHabit"];
 const MODULE_NAMES = [
@@ -34,7 +35,7 @@ const MODULE_NAMES = [
   "src/routes/join-team",
   "src/lib",
 ];
-const DEVELOPER_NAMES = ["You", "Maya Chen", "Jon Bell", "Sam Rivera", "Priya Shah"];
+const DEVELOPER_NAMES = teamMembers.map((member) => member.displayName);
 
 function seededRandom(seed: number) {
   let value = seed >>> 0;
@@ -123,7 +124,7 @@ export function generateMockCodeCityData(seed = 42): CodeCityData {
     ),
   }));
   const developers: DeveloperNode[] = DEVELOPER_NAMES.map((name, index) => ({
-    id: `developer-${index}`,
+    id: teamMembers[index]?.login ?? `developer-${index}`,
     name,
     commitsByWeek: series(random, weeks, 4 + index * 2, 24),
     modulesTouched: repos

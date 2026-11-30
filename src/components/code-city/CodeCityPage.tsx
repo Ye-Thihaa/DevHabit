@@ -70,9 +70,7 @@ export function CodeCityPage() {
     () => data.repos.flatMap((repo) => repo.modules.map((module) => module.id)),
     [data],
   );
-  const includeDemoCrew = view.crew;
-  const setIncludeDemoCrew = (crew: boolean) => patch({ crew });
-  const team = useTeam(data.weeks, moduleIds, undefined, includeDemoCrew);
+  const team = useTeam(data.weeks, moduleIds);
   const logins = useMemo(() => team.members.map((member) => member.login), [team.members]);
   const mode = view.mode;
   const setMode = useCallback((mode: TeamMode) => patch({ mode }), [patch]);
@@ -174,7 +172,7 @@ export function CodeCityPage() {
                   .filter((member) =>
                     member.weeks.some((week) => week.modulesTouched.includes(module.id)),
                   )
-                  .map((member) => `${member.displayName}${member.isDemo ? " (demo)" : ""}`),
+                  .map((member) => member.displayName),
                 commitsByWeek: data.weeks.map((weekStart, index) => ({
                   weekStart,
                   value: team.members.reduce((total, member) => {
@@ -451,17 +449,6 @@ export function CodeCityPage() {
               </button>
             ))}
           </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={includeDemoCrew}
-              onChange={(event) => {
-                setIncludeDemoCrew(event.target.checked);
-                selectMember(null);
-              }}
-            />
-            Demo crew (+6)
-          </label>
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"

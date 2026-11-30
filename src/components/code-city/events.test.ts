@@ -14,10 +14,7 @@ describe("city event subscriptions", () => {
   it("uses real identities and known modules, then stops all timers on unsubscribe", () => {
     vi.useFakeTimers();
     const events: CityEvent[] = [];
-    const source = new SimulatedEventSource(
-      [member, { ...member, login: "demo-character", isDemo: true }],
-      [{ id: "auth", name: "Auth" }],
-    );
+    const source = new SimulatedEventSource([member], [{ id: "auth", name: "Auth" }]);
     const stop = source.subscribe(
       (event) => events.push(event),
       () => {},

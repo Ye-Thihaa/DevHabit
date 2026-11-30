@@ -31,26 +31,18 @@ export function MemberPanel({
     >
       <div>
         <h2 className="break-words text-2xl font-semibold">{member.displayName}</h2>
-        {!member.isDemo && (
-          <Button asChild variant="outline" size="sm" className="my-3 h-10">
-            <a href={member.profileUrl} target="_blank" rel="noreferrer">
-              GitHub profile <ExternalLink size={14} />
-            </a>
-          </Button>
-        )}
-        {member.isDemo && (
-          <p className="my-3 text-xs font-medium text-muted-foreground">
-            Fictional demo character · DevHabit showcase
-          </p>
-        )}
+        <Button asChild variant="outline" size="sm" className="my-3 h-10">
+          <a href={member.profileUrl} target="_blank" rel="noreferrer">
+            GitHub profile <ExternalLink size={14} />
+          </a>
+        </Button>
         <p className="text-sm leading-relaxed">
           In this demo, {member.displayName} worked on {modules.size} parts of the project over{" "}
           {weeks.length} weeks.
         </p>
       </div>
       <p className="rounded-md bg-amber-400/10 p-3 text-sm text-amber-700 dark:text-amber-200">
-        Demo data · Activity, connections, and badges are simulated.{" "}
-        {member.isDemo ? "This character is fictional." : "This GitHub identity is real."}
+        Demo data · Activity, connections, and badges are simulated. This GitHub identity is real.
       </p>
       <div
         className="h-40"

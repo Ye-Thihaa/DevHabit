@@ -63,7 +63,7 @@ export function TeamRoster({
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold">{member.displayName}</span>
               <span className="block truncate text-[10px] text-muted-foreground">
-                {member.isDemo ? "Demo character" : "GitHub member"}
+                GitHub member
               </span>
             </span>
           </button>

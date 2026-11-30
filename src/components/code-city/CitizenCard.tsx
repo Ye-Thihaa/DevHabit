@@ -40,7 +40,7 @@ export function CitizenCard({
             ? "Real team member · demo story"
             : citizen.kind === "visitor"
               ? "Session visitor"
-              : "Demo citizen"}
+              : "Townsperson"}
         </p>
         <p className="mt-2 text-sm" role="status">
           {citizen.activity}
@@ -130,7 +130,7 @@ export function CitizenPicker({
               {definitions.map((citizen) => (
                 <option key={citizen.id} value={citizen.id}>
                   {citizen.name}
-                  {citizen.kind === "team" ? " · GitHub" : citizen.kind === "demo" ? " · demo" : ""}
+                  {citizen.kind === "team" ? " · GitHub" : ""}
                 </option>
               ))}
             </select>

@@ -18,7 +18,7 @@ export type CitizenDefinition = {
   color: string;
   hat: boolean;
   backpack: boolean;
-  kind: "team" | "demo" | "town" | "visitor";
+  kind: "team" | "town" | "visitor";
   avatarUrl: string;
   memberLogin: string | null;
 };
@@ -65,19 +65,16 @@ export function createCitizenDefinitions(
   visitors: VisitorCitizen[],
   townCount: number,
 ): CitizenDefinition[] {
-  const team: CitizenDefinition[] = [...members]
-    .sort((a, b) => Number(Boolean(a.isDemo)) - Number(Boolean(b.isDemo)))
-    .slice(0, 24)
-    .map((member) => ({
-      id: `team:${member.login}`,
-      name: member.displayName,
-      color: member.color,
-      hat: false,
-      backpack: true,
-      kind: member.isDemo ? "demo" : "team",
-      avatarUrl: member.avatarUrl,
-      memberLogin: member.login,
-    }));
+  const team: CitizenDefinition[] = [...members].slice(0, 24).map((member) => ({
+    id: `team:${member.login}`,
+    name: member.displayName,
+    color: member.color,
+    hat: false,
+    backpack: true,
+    kind: "team",
+    avatarUrl: member.avatarUrl,
+    memberLogin: member.login,
+  }));
   const guests: CitizenDefinition[] = visitors.slice(0, 10).map((visitor) => ({
     id: visitor.id,
     name: sanitizeCitizenName(visitor.name) || "Visitor",
