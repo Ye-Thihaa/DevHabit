@@ -87,7 +87,7 @@ export function AppSidebar({
   const displayName = user?.name ?? user?.githubUsername ?? "Signed in";
 
   return (
-    <div className={cn("flex h-full flex-col gap-6 p-4", collapsed && "items-center px-2")}>
+    <div className={cn("flex h-full min-h-0 flex-col gap-6 p-4", collapsed && "items-center px-2")}>
       <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "w-full")}>
         <Link
           to="/"
@@ -120,7 +120,7 @@ export function AppSidebar({
         )}
       </div>
 
-      <nav className="flex w-full flex-1 flex-col gap-6">
+      <nav className="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden pr-1">
         {SECTIONS.map((section) => (
           <div key={section.heading} className="space-y-1">
             {collapsed ? (
