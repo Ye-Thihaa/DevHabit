@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { useAuthActions } from "@convex-dev/auth/react";
+import { useAuthActions } from "@/lib/auth";
 import {
   Activity,
   BarChart3,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { SidebarUserSkeleton } from "@/components/dashboard/skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
@@ -108,7 +109,7 @@ export function AppSidebar({
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {collapsed ? (
               <PanelLeftOpen className="size-4" />
@@ -144,7 +145,7 @@ export function AppSidebar({
                   onClick={onNavigate}
                   title={collapsed ? item.label : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors",
+                    "flex items-center gap-3 whitespace-nowrap rounded-lg px-2 py-2 text-sm transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98]",
                     "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                     collapsed && "justify-center px-0",
                     item.view &&
@@ -169,40 +170,46 @@ export function AppSidebar({
       </nav>
 
       <div
-        className={cn(
-          "w-full",
-          !collapsed && "rounded-xl border border-border bg-muted/30 p-3",
-        )}
+        className={cn("w-full", !collapsed && "rounded-xl border border-border bg-muted/30 p-3")}
       >
-        <div className={cn("flex items-center gap-2.5", collapsed && "flex-col gap-2")}>
-          <Avatar className="size-8 shrink-0" title={collapsed ? displayName : undefined}>
-            {user?.image && <AvatarImage src={user.image} alt={displayName} />}
-            <AvatarFallback className="bg-secondary text-xs font-medium">
-              {initialsOf(displayName) || "?"}
-            </AvatarFallback>
-          </Avatar>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{displayName}</p>
-              {user?.githubUsername && (
-                <p className="truncate font-mono text-[11px] text-muted-foreground">
-                  @{user.githubUsername}
-                </p>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            aria-label="Sign out"
-            title="Sign out"
-            onClick={() => {
-              void signOut().then(() => navigate({ to: "/login" }));
-            }}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        {user === undefined ? (
+          <SidebarUserSkeleton collapsed={collapsed} />
+        ) : (
+          <div
+            className={cn(
+              "animate-content-in flex items-center gap-2.5",
+              collapsed && "flex-col gap-2",
+            )}
           >
-            <LogOut className="size-4" />
-          </button>
-        </div>
+            <Avatar className="size-8 shrink-0" title={collapsed ? displayName : undefined}>
+              {user?.image && <AvatarImage src={user.image} alt={displayName} />}
+              <AvatarFallback className="bg-secondary text-xs font-medium">
+                {initialsOf(displayName) || "?"}
+              </AvatarFallback>
+            </Avatar>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{displayName}</p>
+                {user?.githubUsername && (
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">
+                    @{user.githubUsername}
+                  </p>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={() => {
+                void signOut().then(() => navigate({ to: "/login" }));
+              }}
+              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <LogOut className="size-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {!collapsed && (

@@ -1,5 +1,5 @@
 import { internalMutation } from "./_generated/server";
-import { v } from "convex/values";
+import { v, ConvexError } from "convex/values";
 
 // Destructive maintenance, kept as internalMutation so it can only be invoked
 // deliberately from the CLI — never from the client.
@@ -44,6 +44,26 @@ export const purgeUserData = internalMutation({
     }
 
     return { userId, githubUsername: user.githubUsername, deleted };
+  },
+});
+
+// Sets a user's public LeetCode username without an authenticated session —
+// for connecting an account from the CLI (e.g. ahead of an admin seed run),
+// the same field convex/users.js:setLeetcodeUsername writes from the client.
+//
+//   npx convex run maintenance:setLeetcodeUsernameForUser '{"userId":"...","leetcodeUsername":"..."}'
+export const setLeetcodeUsernameForUser = internalMutation({
+  args: { userId: v.id("users"), leetcodeUsername: v.string() },
+  handler: async (ctx, { userId, leetcodeUsername }) => {
+    const trimmed = leetcodeUsername.trim();
+    if (!trimmed) {
+      throw new ConvexError("LeetCode username cannot be empty");
+    }
+    const user = await ctx.db.get(userId);
+    if (!user) {
+      throw new ConvexError(`No user with id ${userId}`);
+    }
+    await ctx.db.patch(userId, { leetcodeUsername: trimmed });
   },
 });
 

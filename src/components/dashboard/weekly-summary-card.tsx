@@ -52,7 +52,18 @@ export function WeeklySummaryCard() {
 
       {summary && (
         <div className="mt-4 rounded-xl border border-border bg-muted/40 p-4">
-          <p className="text-sm leading-relaxed text-foreground">{summary}</p>
+          <ul className="space-y-2 text-sm leading-relaxed text-foreground">
+            {summary
+              .split("\n")
+              .map((line) => line.replace(/^[-•]\s*/, "").trim())
+              .filter((line) => line.length > 0)
+              .map((line, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="text-muted-foreground">•</span>
+                  <span>{line}</span>
+                </li>
+              ))}
+          </ul>
           {range && (
             <p className="mt-3 font-mono text-xs text-muted-foreground">
               Generated from logs · {range.start} → {range.end}

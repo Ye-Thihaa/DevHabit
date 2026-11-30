@@ -28,7 +28,11 @@ async function requireUserId(ctx) {
 
 // Joins both source tables into one row per date, with a per-row record of
 // which layers actually contributed.
-async function buildDataset(ctx, userId, startDate, endDate, { includeSeeded = true } = {}) {
+// Exported so convex/teams.js can reuse the exact same join for a team
+// member's userId (the PM overview needs the same commits/coding-hours
+// totals this file already computes for the individual dashboard) instead
+// of duplicating the join logic.
+export async function buildDataset(ctx, userId, startDate, endDate, { includeSeeded = true } = {}) {
   const logsQuery = ctx.db
     .query("dailyLogs")
     .withIndex("by_user_and_date", (q) =>

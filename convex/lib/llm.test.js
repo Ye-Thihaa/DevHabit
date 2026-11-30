@@ -19,6 +19,12 @@ function groqReply(text) {
   return jsonResponse({ choices: [{ message: { content: text }, finish_reason: "stop" }] });
 }
 
+function geminiReply(text) {
+  return jsonResponse({
+    candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }],
+  });
+}
+
 const ask = () => generateText({ prompt: "hi", maxTokens: 64, label: "summarize this data" });
 
 afterEach(() => {
@@ -47,6 +53,26 @@ describe("generateText provider chain", () => {
     expect(result).toMatchObject({ text: "from claude", provider: "Claude" });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy.mock.calls[0][0]).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  test("uses Gemini when a Gemini key is configured", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "AIza-test");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-stale");
+    vi.stubEnv("GROQ_API_KEY", "gsk-stale");
+    const fetchSpy = vi.fn().mockResolvedValue(geminiReply("from gemini"));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await ask();
+    expect(result).toMatchObject({
+      text: "from gemini",
+      provider: "Gemini",
+      model: "gemini-3.5-flash-lite",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    );
+    expect(fetchSpy.mock.calls[0][1].headers["x-goog-api-key"]).toBe("AIza-test");
   });
 
   // The whole point of the fallback: a billing/quota rejection from
@@ -83,6 +109,19 @@ describe("generateText provider chain", () => {
     expect(await ask()).toMatchObject({ provider: "Groq" });
   });
 
+  test("falls back to Groq when Anthropic returns no text blocks", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("GROQ_API_KEY", "gsk-test");
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ content: [], stop_reason: "end_turn" }))
+      .mockResolvedValueOnce(groqReply("from groq"));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await expect(ask()).resolves.toMatchObject({ provider: "Groq" });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
   test("uses Groq directly when only the Groq key is set", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     vi.stubEnv("GROQ_API_KEY", "gsk-test");
@@ -90,7 +129,7 @@ describe("generateText provider chain", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const result = await ask();
-    expect(result).toMatchObject({ provider: "Groq", model: "llama-3.3-70b-versatile" });
+    expect(result).toMatchObject({ provider: "Groq", model: "openai/gpt-oss-120b" });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -136,5 +175,20 @@ describe("generateText provider chain", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(groqReply("   ")));
 
     await expect(ask()).rejects.toThrow("returned no text content");
+  });
+
+  test("accepts Groq content parts as text", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "gsk-test");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          choices: [{ message: { content: [{ type: "text", text: "from parts" }] } }],
+        }),
+      ),
+    );
+
+    await expect(ask()).resolves.toMatchObject({ text: "from parts", provider: "Groq" });
   });
 });

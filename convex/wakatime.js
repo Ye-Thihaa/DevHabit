@@ -5,7 +5,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 
 // Ingestion of the WakaTime layer — measured, like githubDaily, because it
 // comes from an external API rather than being typed in. Pulled on demand
-// via the user's own API key rather than pushed, so no new HTTP route is
+// via the user's own OAuth access token rather than pushed, so no new HTTP route is
 // needed (see convex/http.ts).
 
 const WAKATIME_SUMMARIES_URL = "https://wakatime.com/api/v1/users/current/summaries";
@@ -20,11 +20,11 @@ const MAX_WAKATIME_SYNC_DAYS = 30;
 // project switch, etc. even when the developer never actually got up.
 const SESSION_GAP_SECONDS = 15 * 60;
 
-function authHeaders(apiKey) {
+function authHeaders(accessToken) {
   return {
-    // WakaTime's Basic auth is base64(api_key + ":") — a bare key without the
-    // trailing colon is rejected.
-    Authorization: `Basic ${btoa(`${apiKey}:`)}`,
+    // WakaTime API keys are write-only for editor plugins. App integrations
+    // must use a personal OAuth access token as a Bearer token.
+    Authorization: `Bearer ${accessToken}`,
     Accept: "application/json",
     "User-Agent": "DevHabit (github.com/Ye-Thihaa/DevHabit)",
   };
@@ -60,10 +60,10 @@ export function longestSessionMinutes(blocks) {
 // Best-effort: one day's session length is a nice-to-have, not worth failing
 // an otherwise-successful sync over. A bad response for one date just leaves
 // that date's longestSessionMinutes null.
-async function fetchDurationBlocks(apiKey, date) {
+async function fetchDurationBlocks(accessToken, date) {
   try {
     const response = await fetch(`${WAKATIME_DURATIONS_URL}?date=${date}`, {
-      headers: authHeaders(apiKey),
+      headers: authHeaders(accessToken),
     });
     if (!response.ok) return null;
     const contentType = response.headers.get("content-type") ?? "";
@@ -82,15 +82,15 @@ async function resolveUser(ctx) {
   const user = await ctx.runQuery(api.users.getCurrentUser);
   if (!user) throw new ConvexError("User not found");
   if (!user.wakatimeApiKey) {
-    throw new ConvexError("Add a WakaTime API key before syncing");
+    throw new ConvexError("Add a WakaTime OAuth access token before syncing");
   }
-  return { userId, apiKey: user.wakatimeApiKey };
+  return { userId, accessToken: user.wakatimeApiKey };
 }
 
 // Shared by the user-triggered action below and the cron-triggered bulk sync
 // in syncAllConnectedUsers, so "click the button" and "runs automatically"
 // are exactly the same code path.
-async function performSync(ctx, userId, apiKey, days) {
+async function performSync(ctx, userId, accessToken, days) {
   const span = Math.min(Math.max(Math.floor(days), 1), MAX_WAKATIME_SYNC_DAYS);
   const endDate = new Date().toISOString().slice(0, 10);
   const startDate = new Date(Date.now() - (span - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -98,7 +98,7 @@ async function performSync(ctx, userId, apiKey, days) {
   const url = `${WAKATIME_SUMMARIES_URL}?start=${startDate}&end=${endDate}`;
   let payload;
   try {
-    const response = await fetch(url, { headers: authHeaders(apiKey) });
+    const response = await fetch(url, { headers: authHeaders(accessToken) });
     if (!response.ok) {
       const text = await response.text();
       throw new ConvexError(`WakaTime API error (${response.status}): ${text.slice(0, 300)}`);
@@ -128,21 +128,25 @@ async function performSync(ctx, userId, apiKey, days) {
     throw err instanceof ConvexError ? err : new ConvexError(message);
   }
 
-  const rows = (payload.data ?? []).map((day) => ({
-    date: day.range?.date ?? day.range?.start?.slice(0, 10),
-    codingSeconds: Math.round(day.grand_total?.total_seconds ?? 0),
-    languages: (day.languages ?? [])
-      .filter((l) => l.total_seconds > 0)
-      .map((l) => ({ name: l.name, seconds: Math.round(l.total_seconds) })),
-    projects: (day.projects ?? [])
-      .filter((p) => p.total_seconds > 0)
-      .map((p) => ({ name: p.name, seconds: Math.round(p.total_seconds) })),
-  })).filter((row) => row.date);
+  const rows = (payload.data ?? [])
+    .map((day) => ({
+      date: day.range?.date ?? day.range?.start?.slice(0, 10),
+      codingSeconds: Math.round(day.grand_total?.total_seconds ?? 0),
+      languages: (day.languages ?? [])
+        .filter((l) => l.total_seconds > 0)
+        .map((l) => ({ name: l.name, seconds: Math.round(l.total_seconds) })),
+      projects: (day.projects ?? [])
+        .filter((p) => p.total_seconds > 0)
+        .map((p) => ({ name: p.name, seconds: Math.round(p.total_seconds) })),
+    }))
+    .filter((row) => row.date);
 
   // One extra request per day to find the longest unbroken sitting that
   // day — the summaries endpoint only gives the daily total, not how it was
   // distributed across the day.
-  const durationsByRow = await Promise.all(rows.map((row) => fetchDurationBlocks(apiKey, row.date)));
+  const durationsByRow = await Promise.all(
+    rows.map((row) => fetchDurationBlocks(accessToken, row.date)),
+  );
   rows.forEach((row, i) => {
     row.longestSessionMinutes = longestSessionMinutes(durationsByRow[i]) ?? undefined;
   });
@@ -172,8 +176,8 @@ export const syncRecent = action({
     days: v.optional(v.number()),
   },
   handler: async (ctx, { days = 30 }) => {
-    const { userId, apiKey } = await resolveUser(ctx);
-    return performSync(ctx, userId, apiKey, days);
+    const { userId, accessToken } = await resolveUser(ctx);
+    return performSync(ctx, userId, accessToken, days);
   },
 });
 
@@ -193,7 +197,7 @@ export const listConnectedUserIds = internalQuery({
     const users = await ctx.db.query("users").collect();
     return users
       .filter((u) => Boolean(u.wakatimeApiKey))
-      .map((u) => ({ userId: u._id, apiKey: u.wakatimeApiKey }));
+      .map((u) => ({ userId: u._id, accessToken: u.wakatimeApiKey }));
   },
 });
 
@@ -201,9 +205,9 @@ export const syncAllConnectedUsers = internalAction({
   args: {},
   handler: async (ctx) => {
     const connected = await ctx.runQuery(internal.wakatime.listConnectedUserIds, {});
-    for (const { userId, apiKey } of connected) {
+    for (const { userId, accessToken } of connected) {
       try {
-        await performSync(ctx, userId, apiKey, AUTO_SYNC_LOOKBACK_DAYS);
+        await performSync(ctx, userId, accessToken, AUTO_SYNC_LOOKBACK_DAYS);
       } catch {
         // performSync already recorded the failed run in syncRuns; one
         // user's bad key/outage shouldn't stop the rest of the batch.

@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("syncRecent", () => {
-  test("throws when the user has no WakaTime API key on file, without calling fetch", async () => {
+  test("throws when the user has no WakaTime OAuth token on file, without calling fetch", async () => {
     const t = convexTest(schema);
     const userId = await makeUser(t);
     const asUser = await signInAs(t, userId);
@@ -36,12 +36,12 @@ describe("syncRecent", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     await expect(asUser.action(api.wakatime.syncRecent, {})).rejects.toThrow(
-      "Add a WakaTime API key before syncing",
+      "Add a WakaTime OAuth access token before syncing",
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  test("sends Basic auth as base64(key + ':'), not base64(key) alone", async () => {
+  test("sends the WakaTime credential as a Bearer OAuth token", async () => {
     const t = convexTest(schema);
     const userId = await makeUser(t, { wakatimeApiKey: "waka_test_key" });
     const asUser = await signInAs(t, userId);
@@ -52,11 +52,8 @@ describe("syncRecent", () => {
     await asUser.action(api.wakatime.syncRecent, { days: 1 });
 
     const [, requestInit] = fetchSpy.mock.calls[0];
-    const expected = `Basic ${btoa("waka_test_key:")}`;
+    const expected = "Bearer waka_test_key";
     expect(requestInit.headers.Authorization).toBe(expected);
-    // Guards against regressing to the bug this fixed: a bare base64(key)
-    // with no trailing colon is a different string and was silently rejected.
-    expect(requestInit.headers.Authorization).not.toBe(`Basic ${btoa("waka_test_key")}`);
   });
 
   test("writes a wakatimeDaily row per day and records a successful sync run", async () => {
@@ -111,8 +108,16 @@ describe("syncRecent", () => {
         if (url.includes("/summaries")) {
           return jsonResponse({
             data: [
-              { range: { date: "2026-08-09" }, grand_total: { total_seconds: 7200 }, languages: [] },
-              { range: { date: "2026-08-10" }, grand_total: { total_seconds: 1800 }, languages: [] },
+              {
+                range: { date: "2026-08-09" },
+                grand_total: { total_seconds: 7200 },
+                languages: [],
+              },
+              {
+                range: { date: "2026-08-10" },
+                grand_total: { total_seconds: 1800 },
+                languages: [],
+              },
             ],
           });
         }
@@ -121,7 +126,12 @@ describe("syncRecent", () => {
           return jsonResponse({ data: [{ time: 0, duration: 2 * 60 * 60 }] });
         }
         // 2026-08-10's durations call fails — should not break the sync.
-        return { ok: false, status: 500, headers: { get: () => "text/plain" }, text: async () => "oops" };
+        return {
+          ok: false,
+          status: 500,
+          headers: { get: () => "text/plain" },
+          text: async () => "oops",
+        };
       }),
     );
 
@@ -142,7 +152,9 @@ describe("syncRecent", () => {
 
     const dayPayload = (seconds) =>
       jsonResponse({
-        data: [{ range: { date: "2026-08-10" }, grand_total: { total_seconds: seconds }, languages: [] }],
+        data: [
+          { range: { date: "2026-08-10" }, grand_total: { total_seconds: seconds }, languages: [] },
+        ],
       });
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(dayPayload(1000)));

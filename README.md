@@ -7,6 +7,16 @@ predictions, data-quality reporting, and a burnout risk score on a dashboard.
 Stack: TanStack Start (React) frontend + Convex (backend/DB/auth), GitHub
 OAuth login via `@convex-dev/auth`.
 
+## CI/CD Pipeline
+
+Every push to `dev` or `main` triggers a GitLab pipeline with two stages:
+
+- **build** — `npm ci && npm run build` (also type-checks the whole project)
+- **test** — `npm ci && npm test` (runs the Vitest suite)
+
+`main` and `dev` are both protected branches — no force-pushes, no silent
+history rewrites. See [CHANGELOG.md](./CHANGELOG.md) for tagged releases.
+
 ## Prerequisites
 
 - Node.js 20+
@@ -71,23 +81,30 @@ Two features generate text with an LLM: the weekly summary
 burnout assessment ([convex/burnout.js](convex/burnout.js)). Both go through
 one provider chain in [convex/lib/llm.js](convex/lib/llm.js):
 
-**Anthropic → Groq → mock text.**
+**Gemini → Anthropic → Groq → mock text.**
 
-Set either key, both, or neither:
+Gemini is used exclusively whenever `GEMINI_API_KEY` is configured:
 
-```bash
-npx convex env set ANTHROPIC_API_KEY <key>
+```powershell
+npx convex env set GEMINI_API_KEY <key>
+npx convex env set --prod GEMINI_API_KEY <key>
 ```
 
-```bash
+Optionally choose a Gemini model with `GEMINI_MODEL`; the default is
+`gemini-3.5-flash-lite`.
+
+For the legacy Anthropic/Groq fallback chain, set:
+
+```powershell
+npx convex env set ANTHROPIC_API_KEY <key>
 npx convex env set GROQ_API_KEY <key>
 ```
 
-- Both set: Anthropic is used, and Groq covers it automatically if Anthropic
+- Without a Gemini key, both set: Anthropic is used, and Groq covers it automatically if Anthropic
   is out of credit, rate-limited, or unreachable (401/402/429/5xx or a failed
   request). A refusal or an unparseable reply is a real answer, so it stops
   there rather than retrying elsewhere.
-- Only `GROQ_API_KEY`: Groq is used directly. Get a free key at
+- Without a Gemini key, only `GROQ_API_KEY`: Groq is used directly. Get a free key at
   https://console.groq.com/keys. Defaults to `llama-3.3-70b-versatile`;
   override with `npx convex env set GROQ_MODEL <model>`.
 - Neither: both features return clearly-labelled mock text instead of
@@ -97,11 +114,30 @@ npx convex env set GROQ_API_KEY <key>
 ## 6. WakaTime sync (per-user, no setup needed here)
 
 WakaTime time-tracking is opt-in per user, not an env var: once signed in,
-each user pastes their own key (from
-https://wakatime.com/settings/api-key) into the "WakaTime ingestion" card on
-the dashboard.
+each user pastes a personal OAuth access token (from
+https://wakatime.com/oauth) into the "WakaTime ingestion" card on the
+dashboard. WakaTime editor API keys are write-only and are not valid for this
+app integration.
 
-## 7. Run the app
+## 7. Load a complete demo dataset (development only)
+
+To populate every dashboard area without connecting real GitHub, WakaTime, or
+LeetCode accounts, enable seeding on the dev deployment:
+
+```bash
+npx convex env set ALLOW_SEED_DATA true
+```
+
+Start the app, sign in, open the dashboard, and click **Generate complete demo
+(90d)** in the Data quality card. This creates clearly-labelled generated
+daily logs, GitHub activity, WakaTime activity, LeetCode snapshots, repository
+profile data, burnout history, ingestion history, and a demo team. Real rows
+are never overwritten.
+
+The generated data is for demonstrations and testing only. Do not enable
+`ALLOW_SEED_DATA` on a production deployment.
+
+## 8. Run the app
 
 With `npx convex dev` still running in one terminal, start the frontend in
 another:
