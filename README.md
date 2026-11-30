@@ -253,6 +253,70 @@ Show mode enabled, twenty idle seconds resume the tour and disable the playgroun
 controls until mouse, touch, scroll or keyboard input returns control. Opening the
 issue dialog suspends the tour.
 
+### Walking citizens
+
+The city starts with 28 generic neighbors plus one citizen for each displayed
+team identity (up to 24, real members first). Real GitHub members keep their
+existing avatar color and a white chest badge; exhibition characters remain
+labeled demo characters. Citizens are stories and decoration, not performance
+scores. Use **Citizens** in the scene toolbar to switch the crowd off, and
+**Scene settings → Townspeople** to request 20–40 neighbors. More simulated
+reviewers add buddy-check errands and busier simulated throughput raises crowd
+density, capped at 40 generic neighbors. Low detail uses eight generic neighbors,
+disables citizen shadows and name tags, and reduces celebration particles.
+
+`pathfinding.ts` derives a street graph from the gaps between the existing grid's
+rows and columns, adds checked door connections, a plaza, and four benches, and
+uses deterministic A* routing. Every segment is tested against footprints
+expanded by 0.18 world units. Door centers sit 0.26 units beyond the facade.
+Visual sway stays within 0.012 units. Turns ease in place rather than cutting
+corners. The current algorithm targets this grid layout; a future irregular
+layout must still pass the door-connectivity and clearance tests.
+
+`useCitizenSim.ts` holds positions, routes, queues, pauses, and bugs in refs.
+`Citizens.tsx` advances the whole crowd in one `useFrame` loop, clamping large
+frame gaps, and writes shared instances through `CitizenMesh`. Idle citizens
+visit project parts, the plaza, and benches; nearby neighbors pause to chat.
+The walk cycle follows distance traveled. Distant citizens keep a simplified
+pose, and very distant body parts are hidden. React updates selected story text
+at most twice per second when it changes, rather than updating walking positions.
+
+Feed merge events send the matching member carrying a box to that module;
+review events send them on buddy checks; fix events send them to help a demo bug.
+At arrival the building pulses and the citizen hops. Up to four pink demo bugs
+appear at current hotspot doors; nearby citizens pause and look, and real team
+citizens receive repair errands. A bug disappears only when a repair reaches its
+door. These are theatrical bugs, not detected or verified source defects.
+Task queues retain at most three pending errands per citizen, prioritizing fixes;
+event IDs are deduplicated in a bounded 128-entry set. Shared challenges and
+earned badges make the crowd cheer with one capped confetti pool. Issues remain
+requests, not proof of a successful fix.
+
+Tap a citizen, use **Citizens → Choose a builder or neighbor**, or select a member
+in the existing roster to follow them and read their destination card. Tap again,
+press Esc, drag the camera, or choose Whole team to release the follow camera.
+**Follow cam** gives a 5.5-second neighbor ride; **Scene settings → Follow cam
+during Show Mode** includes rides in the idle tour. Galaxy view retains the team
+planets; walking citizens render in City and Both worlds views.
+
+The expandable **Citizens** section below the timeline lets visitors add up to ten
+temporary names with a color and optional hat. Names are normalized, stripped of
+markup delimiters/control characters, limited to 24 characters, and rendered as
+plain text. Visitor data stays in this tab's memory: no API, storage, or external
+avatar lookup is used. Reloading clears the visitors.
+
+To add visual variants, extend `CITIZEN_COLORS` and the color choices in
+`CitizenCard.tsx`, or adjust the primitive transforms in `Citizens.tsx`; reuse the
+shared geometries/materials in `CitizenMesh.tsx`. Definitions live in
+`citizenBehaviors.ts`. Keep `MAX_CITIZENS` at 80 or lower unless profiling shows
+headroom. Pools allocate fixed slots (80 citizens, four bugs, 128 confetti pieces;
+32 confetti pieces in low detail), and dispose shared resources on unmount.
+Reduced motion keeps citizens still and suppresses walk cycles, bobbing, blinks,
+waves, hops and confetti; follow selections jump instantly, and automatic rides
+are disabled. The story card and event feed remain readable. Verify frame timing
+on the actual exhibition laptop/projector; automated checks do not guarantee
+hardware-specific 60fps.
+
 ## 7. WakaTime sync (per-user, no setup needed here)
 
 WakaTime time-tracking is opt-in per user, not an env var: once signed in,

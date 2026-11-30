@@ -9,6 +9,7 @@ export function ShowModeTour({
   onMember,
   onPlaying,
   onTouring,
+  onCitizenRide,
 }: {
   enabled: boolean;
   reducedMotion: boolean;
@@ -17,6 +18,7 @@ export function ShowModeTour({
   onMember: (login: string | null) => void;
   onPlaying: (playing: boolean) => void;
   onTouring: (touring: boolean) => void;
+  onCitizenRide: () => void;
 }) {
   const [touring, setTouring] = useState(false);
   const lastInteraction = useRef(0);
@@ -48,12 +50,13 @@ export function ShowModeTour({
       onPlaying(true);
       onMode(step === 0 ? "city" : step === 1 ? "galaxy" : "split");
       onMember(step < 2 ? null : (logins[step - 2] ?? null));
+      if (step === 0) onCitizenRide();
     }, 500);
     return () => {
       window.clearInterval(timer);
       events.forEach((name) => window.removeEventListener(name, stop));
     };
-  }, [enabled, reducedMotion, logins, onMode, onMember, onPlaying, onTouring]);
+  }, [enabled, reducedMotion, logins, onMode, onMember, onPlaying, onTouring, onCitizenRide]);
   if (!enabled) return null;
   return (
     <p className="text-sm text-muted-foreground" role="status">

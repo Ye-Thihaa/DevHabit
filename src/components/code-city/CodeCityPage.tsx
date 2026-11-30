@@ -14,7 +14,7 @@ import { useTeam } from "./useTeam";
 import { TeamRoster } from "./TeamRoster";
 import { MemberPanel } from "./MemberPanel";
 import { ShowModeTour } from "./ShowModeTour";
-import { earnedBadges } from "./seededMetrics";
+import { earnedBadges, loginRandom } from "./seededMetrics";
 import type { CameraCommand, TeamCelebration, TeamMode } from "./teamTypes";
 import {
   Award,
@@ -45,6 +45,9 @@ import { HotspotDetail } from "./HotspotDetail";
 import { CreateIssueDialog } from "./CreateIssueDialog";
 import type { CityEvent } from "./events";
 import type { IssueResult } from "./issueTypes";
+import { CitizenCard, CitizenPicker } from "./CitizenCard";
+import { createCitizenDefinitions, effectiveTownCount } from "./citizenBehaviors";
+import type { CitizenInfo, VisitorCitizen } from "./citizenBehaviors";
 
 const CityScene = lazy(() => import("@/components/code-city/CityScene"));
 
@@ -74,8 +77,10 @@ export function CodeCityPage() {
   const mode = view.mode;
   const setMode = useCallback((mode: TeamMode) => patch({ mode }), [patch]);
   const [cameraCommand, setCameraCommand] = useState<CameraCommand>({ id: 0, action: "zoomIn" });
-  const moveCamera = (action: CameraCommand["action"]) =>
+  const moveCamera = (action: CameraCommand["action"]) => {
+    releaseCitizen();
     setCameraCommand((current) => ({ id: current.id + 1, action }));
+  };
   const selectedLogin = view.member || null;
   const setSelectedLogin = useCallback(
     (member: string | null) => patch({ member: member ?? "", module: "" }),
@@ -107,6 +112,50 @@ export function CodeCityPage() {
   const setLowDetail = (low: boolean) => patch({ low });
   const [resetKey, setResetKey] = useState(0);
   const [selected, setSelected] = useState<CityBuilding | null>(null);
+  const [citizensEnabled, setCitizensEnabled] = useState(true);
+  const [citizenCount, setCitizenCount] = useState(28);
+  const [followTour, setFollowTour] = useState(true);
+  const [visitors, setVisitors] = useState<VisitorCitizen[]>([]);
+  const [citizenFollowId, setCitizenFollowId] = useState<string | null>(null);
+  const [citizenDetails, setCitizenDetails] = useState<CitizenInfo | null>(null);
+  const rideTimer = useRef<number | null>(null);
+  const rideRandom = useRef(loginRandom("citizen-tour"));
+  const releaseCitizen = useCallback(() => {
+    setCitizenFollowId(null);
+    setCitizenDetails(null);
+    if (rideTimer.current !== null) window.clearTimeout(rideTimer.current);
+    rideTimer.current = null;
+  }, []);
+  useEffect(
+    () => () => {
+      if (rideTimer.current !== null) window.clearTimeout(rideTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") releaseCitizen();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [releaseCitizen]);
+  useEffect(() => {
+    if (!citizensEnabled || mode === "galaxy") releaseCitizen();
+  }, [citizensEnabled, mode, releaseCitizen]);
+  useEffect(() => {
+    if (citizensEnabled && selectedLogin) {
+      setCitizenFollowId(`team:${selectedLogin}`);
+      setCitizenDetails(null);
+    }
+  }, [selectedLogin, citizensEnabled]);
+  const pickCitizen = (info: CitizenInfo) => {
+    if (citizenFollowId === info.id) releaseCitizen();
+    else {
+      setCitizenFollowId(info.id);
+      setCitizenDetails(info);
+      if (mode === "galaxy") setMode("city");
+    }
+  };
   const [hovered, setHovered] = useState<{ building: CityBuilding; x: number; y: number } | null>(
     null,
   );
@@ -207,6 +256,28 @@ export function CodeCityPage() {
         Math.max(0.1, averageMetrics(baseState.modules).throughput),
     ),
   );
+  const citizenReviewers = simulation.enabled ? simulation.params.reviewers : 2;
+  const townCount = effectiveTownCount(
+    citizenCount,
+    lowDetail,
+    citizenReviewers,
+    simulation.enabled ? flowSpeed : 1,
+  );
+  const citizenDefinitions = useMemo(
+    () => createCitizenDefinitions(team.members, visitors, townCount),
+    [team.members, visitors, townCount],
+  );
+  const requestCitizenRide = useCallback(() => {
+    if (!citizensEnabled || reducedMotion) return;
+    if (rideTimer.current !== null) window.clearTimeout(rideTimer.current);
+    setMode("city");
+    setCitizenFollowId(`town:${Math.floor(rideRandom.current() * Math.max(1, townCount))}`);
+    setCitizenDetails(null);
+    rideTimer.current = window.setTimeout(releaseCitizen, 5500);
+  }, [citizensEnabled, reducedMotion, setMode, townCount, releaseCitizen]);
+  const tourCitizenRide = useCallback(() => {
+    if (followTour) requestCitizenRide();
+  }, [followTour, requestCitizenRide]);
   const addSceneEvent = useCallback(
     (event: CityEvent) => setSceneEvents((current) => [event, ...current].slice(0, 4)),
     [],
@@ -267,14 +338,20 @@ export function CodeCityPage() {
     (login: string | null) => {
       setSelectedLogin(login);
       setSelected(null);
+      if (login && citizensEnabled) {
+        setCitizenFollowId(`team:${login}`);
+        setCitizenDetails(null);
+      }
     },
-    [setSelectedLogin],
+    [setSelectedLogin, citizensEnabled],
   );
   const inspectBuilding = (building: CityBuilding) => {
+    releaseCitizen();
     setSelected(building);
     patch({ module: building.id, ...(mode === "galaxy" ? { mode: "city" as const } : {}) });
   };
   const resetView = () => {
+    releaseCitizen();
     selectMember(null);
     setResetKey((key) => key + 1);
   };
@@ -450,6 +527,7 @@ export function CodeCityPage() {
           onMember={selectMember}
           onPlaying={setIsPlaying}
           onTouring={setTouring}
+          onCitizenRide={tourCitizenRide}
         />
         <WhatIfPanel
           enabled={simulation.enabled}
@@ -503,6 +581,12 @@ export function CodeCityPage() {
             onRangeWeeksChange={handleRangeChange}
             onResetCamera={resetView}
             onSpeedChange={setSpeed}
+            citizensEnabled={citizensEnabled}
+            citizenCount={citizenCount}
+            followTour={followTour}
+            onCitizensEnabled={setCitizensEnabled}
+            onCitizenCount={setCitizenCount}
+            onFollowTour={setFollowTour}
           />
         </details>
         <TeamRoster
@@ -566,6 +650,22 @@ export function CodeCityPage() {
                 <Users />
                 Whole team
               </Button>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={citizensEnabled}
+                  onChange={(event) => setCitizensEnabled(event.target.checked)}
+                />
+                Citizens
+              </label>
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={!citizensEnabled || reducedMotion}
+                onClick={requestCitizenRide}
+              >
+                Follow cam
+              </Button>
               <select
                 aria-label="Inspect a project module"
                 value={selected?.id ?? ""}
@@ -583,6 +683,7 @@ export function CodeCityPage() {
                 ))}
               </select>
             </div>
+            <CitizenCard citizen={citizenDetails} onRelease={releaseCitizen} />
             <div className="relative h-[520px] overflow-hidden rounded-xl border border-border bg-[#090d16] shadow-card sm:h-[620px]">
               <Suspense
                 fallback={
@@ -610,6 +711,13 @@ export function CodeCityPage() {
                   celebration={celebration}
                   flowSpeed={flowSpeed}
                   sceneEvents={sceneEvents}
+                  citizensEnabled={citizensEnabled}
+                  citizenDefinitions={citizenDefinitions}
+                  citizenFollowId={citizenFollowId}
+                  citizenReviewers={citizenReviewers}
+                  onCitizenSelect={pickCitizen}
+                  onCitizenInfo={setCitizenDetails}
+                  onReleaseCitizen={releaseCitizen}
                 />
               </Suspense>
               {hovered && <Tooltip building={hovered.building} x={hovered.x} y={hovered.y} />}
@@ -623,7 +731,9 @@ export function CodeCityPage() {
                 <p className="mt-2 max-w-sm text-sm text-slate-200 drop-shadow-lg">
                   {mode === "galaxy"
                     ? "Each planet is a teammate. Trails connect shared project parts."
-                    : "Little robots are our builders. Choose one to follow their story."}
+                    : citizensEnabled
+                      ? "Tap a citizen or choose a builder to walk alongside them."
+                      : "Little robots are our builders. Choose one to follow their story."}
                 </p>
                 {celebration && (
                   <p
@@ -668,6 +778,27 @@ export function CodeCityPage() {
                 className="mt-2 h-11 w-full accent-primary"
               />
             </label>
+            <CitizenPicker
+              definitions={citizenDefinitions}
+              selectedId={citizenFollowId}
+              enabled={citizensEnabled}
+              onEnable={setCitizensEnabled}
+              onPick={pickCitizen}
+              onRide={requestCitizenRide}
+              visitorsCount={visitors.length}
+              onAdd={(visitor) =>
+                setVisitors((current) => (current.length < 10 ? [...current, visitor] : current))
+              }
+            />
+            {citizensEnabled && (
+              <p className="text-xs text-muted-foreground">
+                {townCount} neighbors ·{" "}
+                {citizenDefinitions.filter((citizen) => citizen.kind === "team").length} real team
+                members · {visitors.length} session visitors
+                {lowDetail ? " · Low detail: eight neighbors, no name tags" : ""}
+                {reducedMotion ? " · Reduced motion: citizens stand still" : ""}
+              </p>
+            )}
             {selectedLogin && (
               <Button variant="outline" className="h-11" onClick={resetView}>
                 <Users />
