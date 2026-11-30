@@ -35,10 +35,7 @@ export async function createIssue(request: Request): Promise<Response> {
     );
   const input = parsed.data;
   const team = await getTeam();
-  if (
-    input.assignee &&
-    !team.members.some((member) => !member.isDemo && member.login === input.assignee)
-  )
+  if (input.assignee && !team.members.some((member) => member.login === input.assignee))
     return fail("Choose a real repository member, or leave unassigned.", 400);
   if (demoIssuesEnabled())
     return Response.json(

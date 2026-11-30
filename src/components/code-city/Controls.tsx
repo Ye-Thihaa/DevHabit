@@ -27,6 +27,12 @@ type ControlsProps = {
   onRangeWeeksChange: (value: number) => void;
   onResetCamera: () => void;
   onSpeedChange: (value: number) => void;
+  citizensEnabled: boolean;
+  citizenCount: number;
+  followTour: boolean;
+  onCitizensEnabled: (value: boolean) => void;
+  onCitizenCount: (value: number) => void;
+  onFollowTour: (value: boolean) => void;
 };
 
 export function Controls({
@@ -43,6 +49,12 @@ export function Controls({
   onRangeWeeksChange,
   onResetCamera,
   onSpeedChange,
+  citizensEnabled,
+  citizenCount,
+  followTour,
+  onCitizensEnabled,
+  onCitizenCount,
+  onFollowTour,
 }: ControlsProps) {
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-2 xl:grid-cols-4">
@@ -133,6 +145,42 @@ export function Controls({
           />
           Low detail
         </label>
+      </div>
+      <div className="space-y-2 sm:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={citizensEnabled}
+              onChange={(event) => onCitizensEnabled(event.target.checked)}
+            />
+            Citizens
+          </label>
+          <label className="min-w-48 flex-1 text-sm">
+            Townspeople · {citizenCount}
+            <input
+              aria-label="Townspeople count"
+              type="range"
+              min={20}
+              max={40}
+              value={citizenCount}
+              onChange={(event) => onCitizenCount(Number(event.target.value))}
+              className="block h-11 w-full accent-primary"
+            />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={followTour}
+              onChange={(event) => onFollowTour(event.target.checked)}
+            />
+            Follow cam during Show Mode
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Low detail keeps eight neighbors. Simulation reviewers and workload adjust street activity
+          up to forty neighbors.
+        </p>
       </div>
     </div>
   );

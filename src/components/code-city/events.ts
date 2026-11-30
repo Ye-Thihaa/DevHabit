@@ -24,7 +24,7 @@ export class SimulatedEventSource implements EventSource {
     private seed = "devhabit-show",
   ) {}
   subscribe(listener: (event: CityEvent) => void, status: (status: EventStatus) => void) {
-    const people = this.members.filter((member) => !member.isDemo);
+    const people = this.members;
     const random = loginRandom(this.seed);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;

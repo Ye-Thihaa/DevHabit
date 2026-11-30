@@ -169,13 +169,11 @@ export function CreateIssueDialog({
             className="mt-1 h-11 w-full rounded-md border border-input bg-background px-3"
           >
             <option value="">Unassigned</option>
-            {members
-              .filter((member) => !member.isDemo)
-              .map((member) => (
-                <option key={member.login} value={member.login}>
-                  {member.displayName} (@{member.login})
-                </option>
-              ))}
+            {members.map((member) => (
+              <option key={member.login} value={member.login}>
+                {member.displayName} (@{member.login})
+              </option>
+            ))}
           </select>
         </label>
         {demo === false && (

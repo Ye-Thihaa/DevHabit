@@ -7,6 +7,9 @@ predictions, data-quality reporting, and a burnout risk score on a dashboard.
 Stack: TanStack Start (React) frontend + Convex (backend/DB/auth), GitHub
 OAuth login via `@convex-dev/auth`.
 
+For a beginner-friendly exhibition walkthrough, speaker script, slide outline,
+and rehearsal checklist, see [the project demonstration guide](docs/DEMONSTRATION_GUIDE.md).
+
 ## CI/CD Pipeline
 
 Every push to `dev` or `main` triggers a GitLab pipeline with two stages:
@@ -136,18 +139,20 @@ GITHUB_TOKEN=your_server_side_token
 ```
 
 Never prefix the token with `VITE_`. A Convex environment variable alone does not
-configure this Vercel endpoint. Contributor identities come from GitHub, with
-collaborators merged when permitted. The server caches results for ten minutes;
+configure this Vercel endpoint. The five project builders are defined in
+`src/components/code-city/team.json`; GitHub enriches only those configured identities
+with collaborator/contributor metadata. Extra contributors and alternate accounts
+cannot expand the builder roster. The server caches results for ten minutes;
 GitHub rate limits, network errors, empty results, or an unset repo use
 `src/components/code-city/team.json`. Edit that array with your real members'
-`login`, `displayName`, `avatarUrl`, `profileUrl`, and `contributions`. Its initial
-two entries were verified against the repository's public contributors on November
-30, 2026. Contribution counts there are snapshots, not live totals. Keep this
+`login`, `displayName`, `avatarUrl`, `profileUrl`, and `contributions`. The five
+accounts were checked against the repository's collaborators on December 1, 2026.
+Contribution counts there are snapshots, not live totals. Keep this
 file limited to public information you want to show at the exhibition.
 
 Member activity, shared-module trails, and celebrations are deterministic **Demo
 data**, seeded by GitHub login. `TeamDataProvider` in `teamTypes.ts` is the swap
-point: replace `demoTeamProvider` in `useTeam.ts`, keeping `loadMembers` and
+point: replace `seededTeamProvider` in `useTeam.ts`, keeping `loadMembers` and
 `activityFor` typed. A production metrics endpoint can return each member's
 `MemberWeek[]`; adapt those into `MemberActivity` instead of calling
 `seededActivity`. Module IDs must match the city dataset. Remove the Demo data
@@ -155,11 +160,11 @@ labels only after all simulated metrics, links, and badge inputs are replaced.
 Module sizes, coverage, and complexity still originate in the city's mock provider.
 
 The exhibition starts with a compact horizontal builder strip above the scene.
-Two verified GitHub members are joined by six demo characters (Thin Thu Win Aung,
-Thuriya ye naing, May thuzar khin, Echo, Orbit, and Scout), each explicitly marked **Demo character**.
-Use **Demo crew (+6)** to hide the fictional characters. These characters have no
-GitHub profiles and are never returned by the real team API. Edit `demoCrew.ts`
-to adjust them. The seeded city now represents 24 areas of **DevHabit**, including
+It contains exactly five real builders: **Ye Thihaa** (`Ye-Thihaa`),
+**Khant Lin Htoo** (`Khant919`), **Thin Thu Win Aung** (`thinthu`),
+**Thuriya Ye Naing** (`theYE-8266-viren-Nai`), and **May Thu Zar Khin** (`M-T-K0`).
+There is no demo-member provider or toggle. Activity is still seeded and clearly
+marked Demo data. The seeded city represents 24 areas of **DevHabit**, including
 its Convex services, routes, dashboard, and shared components. All activity remains
 simulated; it is not an analysis of source-code quality.
 
@@ -247,11 +252,74 @@ confetti, tours, and animated camera travel while keeping textual feedback.
 
 Use **Find an action** or Ctrl/Cmd+K to find modules, views, challenges, feed and
 camera actions. Metric, date-range, timeline-week, speed, view, kid-label, detail,
-demo-crew settings, selected member, and selected module live in the URL; **Share view** copies it. Simulation inputs,
+selected member, and selected module live in the URL; **Share view** copies it. Simulation inputs,
 live-writing confirmation, and completed goals are not shared in the URL. With
 Show mode enabled, twenty idle seconds resume the tour and disable the playground
 controls until mouse, touch, scroll or keyboard input returns control. Opening the
 issue dialog suspends the tour.
+
+### Walking citizens
+
+The city starts with 28 generic neighbors plus one citizen for each displayed
+team identity: the five configured project builders. They keep their
+existing avatar color and a white chest badge. Citizens are stories and decoration, not performance
+scores. Use **Citizens** in the scene toolbar to switch the crowd off, and
+**Scene settings → Townspeople** to request 20–40 neighbors. More simulated
+reviewers add buddy-check errands and busier simulated throughput raises crowd
+density, capped at 40 generic neighbors. Low detail uses eight generic neighbors,
+disables citizen shadows and name tags, and reduces celebration particles.
+
+`pathfinding.ts` derives a street graph from the gaps between the existing grid's
+rows and columns, adds checked door connections, a plaza, and four benches, and
+uses deterministic A* routing. Every segment is tested against footprints
+expanded by 0.18 world units. Door centers sit 0.26 units beyond the facade.
+Visual sway stays within 0.012 units. Turns ease in place rather than cutting
+corners. The current algorithm targets this grid layout; a future irregular
+layout must still pass the door-connectivity and clearance tests.
+
+`useCitizenSim.ts` holds positions, routes, queues, pauses, and bugs in refs.
+`Citizens.tsx` advances the whole crowd in one `useFrame` loop, clamping large
+frame gaps, and writes shared instances through `CitizenMesh`. Idle citizens
+visit project parts, the plaza, and benches; nearby neighbors pause to chat.
+The walk cycle follows distance traveled. Distant citizens keep a simplified
+pose, and very distant body parts are hidden. React updates selected story text
+at most twice per second when it changes, rather than updating walking positions.
+
+Feed merge events send the matching member carrying a box to that module;
+review events send them on buddy checks; fix events send them to help a demo bug.
+At arrival the building pulses and the citizen hops. Up to four pink demo bugs
+appear at current hotspot doors; nearby citizens pause and look, and real team
+citizens receive repair errands. A bug disappears only when a repair reaches its
+door. These are theatrical bugs, not detected or verified source defects.
+Task queues retain at most three pending errands per citizen, prioritizing fixes;
+event IDs are deduplicated in a bounded 128-entry set. Shared challenges and
+earned badges make the crowd cheer with one capped confetti pool. Issues remain
+requests, not proof of a successful fix.
+
+Tap a citizen, use **Citizens → Choose a builder or neighbor**, or select a member
+in the existing roster to follow them and read their destination card. Tap again,
+press Esc, drag the camera, or choose Whole team to release the follow camera.
+**Follow cam** gives a 5.5-second neighbor ride; **Scene settings → Follow cam
+during Show Mode** includes rides in the idle tour. Galaxy view retains the team
+planets; walking citizens render in City and Both worlds views.
+
+The expandable **Citizens** section below the timeline lets visitors add up to ten
+temporary names with a color and optional hat. Names are normalized, stripped of
+markup delimiters/control characters, limited to 24 characters, and rendered as
+plain text. Visitor data stays in this tab's memory: no API, storage, or external
+avatar lookup is used. Reloading clears the visitors.
+
+To add visual variants, extend `CITIZEN_COLORS` and the color choices in
+`CitizenCard.tsx`, or adjust the primitive transforms in `Citizens.tsx`; reuse the
+shared geometries/materials in `CitizenMesh.tsx`. Definitions live in
+`citizenBehaviors.ts`. Keep `MAX_CITIZENS` at 80 or lower unless profiling shows
+headroom. Pools allocate fixed slots (80 citizens, four bugs, 128 confetti pieces;
+32 confetti pieces in low detail), and dispose shared resources on unmount.
+Reduced motion keeps citizens still and suppresses walk cycles, bobbing, blinks,
+waves, hops and confetti; follow selections jump instantly, and automatic rides
+are disabled. The story card and event feed remain readable. Verify frame timing
+on the actual exhibition laptop/projector; automated checks do not guarantee
+hardware-specific 60fps.
 
 ## 7. WakaTime sync (per-user, no setup needed here)
 

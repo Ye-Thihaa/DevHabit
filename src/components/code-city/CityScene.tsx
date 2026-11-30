@@ -13,6 +13,11 @@ import { CollabLinks } from "./CollabLinks";
 import { BadgeBurst } from "./BadgeBurst";
 import { useTeamLayout } from "./useTeamLayout";
 import { SceneEventEffects } from "./SceneEventEffects";
+import { Citizens } from "./Citizens";
+import { citizenCameraOffset, citizenSightlineClear } from "./citizenCamera";
+import type { MutableRefObject } from "react";
+import type { CitizenDefinition, CitizenInfo } from "./citizenBehaviors";
+import type { CitizenArrival } from "./useCitizenSim";
 import type { CityEvent } from "./events";
 import type {
   CameraCommand,
@@ -41,6 +46,13 @@ type CitySceneProps = {
   cameraCommand: CameraCommand;
   flowSpeed: number;
   sceneEvents: CityEvent[];
+  citizensEnabled: boolean;
+  citizenDefinitions: CitizenDefinition[];
+  citizenFollowId: string | null;
+  citizenReviewers: number;
+  onCitizenSelect: (info: CitizenInfo) => void;
+  onCitizenInfo: (info: CitizenInfo) => void;
+  onReleaseCitizen: () => void;
 };
 
 function SceneRig({
@@ -51,14 +63,19 @@ function SceneRig({
   focus,
   mode,
   cameraCommand,
+  citizenTarget,
+  onReleaseCitizen,
 }: Pick<
   CitySceneProps,
   "resetKey" | "selectedId" | "buildings" | "reducedMotion" | "mode" | "cameraCommand"
 > & {
   focus: TeamPoint | undefined;
+  citizenTarget: MutableRefObject<THREE.Vector3 | null>;
+  onReleaseCitizen: () => void;
 }) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const targetRef = useRef<THREE.Vector3 | null>(null);
+  const followOffset = useRef({ x: 0, y: 5.5, z: 4.5 });
   const [interacting, setInteracting] = useState(false);
   const focusLogin = focus?.member.login;
   const [focusX, focusY, focusZ] = focus?.position ?? [0, 2, 0];
@@ -116,6 +133,25 @@ function SceneRig({
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+    const citizen = citizenTarget.current;
+    controls.autoRotate = !reducedMotion && !interacting && !citizen;
+    if (citizen) {
+      targetRef.current = null;
+      followOffset.current = citizenCameraOffset(citizen, buildings, followOffset.current);
+      const offset = followOffset.current;
+      const position = citizen.clone().add(new THREE.Vector3(offset.x, offset.y, offset.z));
+      if (reducedMotion) {
+        controls.object.position.copy(position);
+        controls.target.copy(citizen);
+      } else {
+        controls.object.position.lerp(position, 1 - Math.exp(-delta * 3));
+        controls.target.lerp(citizen, 1 - Math.exp(-delta * 6));
+        if (!citizenSightlineClear(citizen, controls.object.position, buildings))
+          controls.object.position.copy(position);
+      }
+      controls.update();
+      return;
+    }
     const target = targetRef.current;
     if (target) {
       const distance = focus || selectedId ? 9 : mode === "split" ? 30 : 23;
@@ -149,7 +185,7 @@ function SceneRig({
       ref={controlsRef}
       enableDamping={!reducedMotion}
       dampingFactor={0.08}
-      autoRotate={!reducedMotion && !interacting}
+      autoRotate={!reducedMotion && !interacting && !citizenTarget.current}
       autoRotateSpeed={0.28}
       minDistance={4}
       maxDistance={90}
@@ -157,6 +193,7 @@ function SceneRig({
       onStart={() => {
         setInteracting(true);
         targetRef.current = null;
+        onReleaseCitizen();
       }}
     />
   );
@@ -181,10 +218,56 @@ export default function CityScene({
   cameraCommand,
   flowSpeed,
   sceneEvents,
+  citizensEnabled,
+  citizenDefinitions,
+  citizenFollowId,
+  citizenReviewers,
+  onCitizenSelect,
+  onCitizenInfo,
+  onReleaseCitizen,
 }: CitySceneProps) {
+  const citizenTarget = useRef<THREE.Vector3 | null>(null);
+  const [arrivalEvents, setArrivalEvents] = useState<CityEvent[]>([]);
+  useEffect(() => {
+    if (!arrivalEvents.length) return;
+    const timer = window.setTimeout(
+      () =>
+        setArrivalEvents((events) => events.filter((event) => Date.now() - event.createdAt < 2600)),
+      500,
+    );
+    return () => window.clearTimeout(timer);
+  }, [arrivalEvents]);
+  const arrive = (arrival: CitizenArrival) => {
+    const building = buildings.find((item) => item.id === arrival.moduleId);
+    if (!building) return;
+    const member = members.find((person) => person.login === arrival.memberLogin) ?? members[0];
+    setArrivalEvents((current) =>
+      [
+        {
+          id: `arrival:${Date.now()}:${arrival.moduleId}`,
+          kind: arrival.task === "fix" ? ("fix" as const) : ("merge" as const),
+          memberLogin: member?.login ?? "",
+          memberName: member?.displayName ?? "A neighbor",
+          moduleId: building.id,
+          moduleName: building.name,
+          message: arrival.task === "fix" ? "Demo bug helped!" : "Changes delivered!",
+          createdAt: Date.now(),
+        },
+        ...current,
+      ].slice(0, 4),
+    );
+  };
   const eventModuleIds = useMemo(
-    () => new Set(sceneEvents.map((event) => event.moduleId)),
-    [sceneEvents],
+    () =>
+      new Set(
+        [
+          ...(citizensEnabled
+            ? sceneEvents.filter((event) => event.kind === "issue")
+            : sceneEvents),
+          ...arrivalEvents,
+        ].map((event) => event.moduleId),
+      ),
+    [sceneEvents, arrivalEvents, citizensEnabled],
   );
   const galaxy = useTeamLayout(members, mode === "split" ? 24 : 0);
   const cityPoints: TeamPoint[] = useMemo(
@@ -261,19 +344,40 @@ export default function CityScene({
             selectedId={selectedId}
             eventModuleIds={eventModuleIds}
           />
-          {cityPoints.map((point) => (
-            <MemberAvatar
-              key={point.member.login}
-              point={point}
-              robot
-              selected={point.member.login === selectedLogin}
+          {!citizensEnabled &&
+            cityPoints.map((point) => (
+              <MemberAvatar
+                key={point.member.login}
+                point={point}
+                robot
+                selected={point.member.login === selectedLogin}
+                reducedMotion={reducedMotion}
+                onSelect={onMemberSelect}
+                happy={sceneEvents.some(
+                  (event) => event.kind === "issue" && event.memberLogin === point.member.login,
+                )}
+              />
+            ))}
+          {citizensEnabled && (
+            <Citizens
+              buildings={buildings}
+              definitions={citizenDefinitions}
+              events={sceneEvents}
+              celebrationKey={
+                celebration
+                  ? `${celebration.login}:${celebration.weekIndex}:${celebration.label}`
+                  : null
+              }
+              lowDetail={lowDetail}
               reducedMotion={reducedMotion}
-              onSelect={onMemberSelect}
-              happy={sceneEvents.some(
-                (event) => event.kind === "issue" && event.memberLogin === point.member.login,
-              )}
+              reviewers={citizenReviewers}
+              followId={citizenFollowId}
+              followTarget={citizenTarget}
+              onSelect={onCitizenSelect}
+              onInfo={onCitizenInfo}
+              onArrival={arrive}
             />
-          ))}
+          )}
           {!reducedMotion && (
             <CollabLinks
               links={beams}
@@ -311,14 +415,16 @@ export default function CityScene({
           lowDetail={lowDetail}
         />
       )}
-      {!reducedMotion && sceneEvents.length > 0 && mode !== "galaxy" && (
-        <SceneEventEffects
-          events={sceneEvents}
-          points={cityPoints}
-          buildings={buildings}
-          lowDetail={lowDetail}
-        />
-      )}
+      {!reducedMotion &&
+        (sceneEvents.length > 0 || arrivalEvents.length > 0) &&
+        mode !== "galaxy" && (
+          <SceneEventEffects
+            events={[...arrivalEvents, ...sceneEvents].slice(0, 4)}
+            points={cityPoints}
+            buildings={buildings}
+            lowDetail={lowDetail}
+          />
+        )}
       <SceneRig
         resetKey={resetKey}
         selectedId={selectedId}
@@ -327,6 +433,8 @@ export default function CityScene({
         focus={focus}
         mode={mode}
         cameraCommand={cameraCommand}
+        citizenTarget={citizenTarget}
+        onReleaseCitizen={onReleaseCitizen}
       />
     </Canvas>
   );

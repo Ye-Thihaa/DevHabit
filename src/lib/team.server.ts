@@ -77,14 +77,24 @@ export async function getTeam(): Promise<TeamResponse> {
       }
       const merged = new Map(collaborators.map((person) => [person.login, person]));
       contributors.forEach((person) => merged.set(person.login, person));
-      const members = [...merged.values()].sort((a, b) => a.login.localeCompare(b.login));
-      if (!members.length) return fallback("No GitHub members were returned.");
+      if (!merged.size) return fallback("No GitHub members were returned.");
+      // The project's five builders are authoritative. GitHub enriches those
+      // identities but cannot add bots, alternate accounts or unrelated contributors.
+      const byLogin = new Map(
+        [...merged.values()].map((person) => [person.login.toLowerCase(), person]),
+      );
+      const members: TeamMember[] = localTeam.map((person) => ({
+        ...person,
+        ...byLogin.get(person.login.toLowerCase()),
+        login: person.login,
+        displayName: person.displayName,
+      }));
       // Profiles are context only. Limit profile enrichment to avoid exhausting rate limits.
       await Promise.all(
         members.slice(0, 24).map(async (person) => {
           try {
             const profile = record(await request(`users/${encodeURIComponent(person.login)}`));
-            if (typeof profile?.name === "string") person.displayName = profile.name;
+            if (typeof profile?.avatar_url === "string") person.avatarUrl = profile.avatar_url;
           } catch {
             /* login remains the display fallback */
           }

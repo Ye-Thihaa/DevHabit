@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { earnedBadges, seededActivity } from "./seededMetrics";
 import type { TeamMember } from "./teamTypes";
-import { demoCrew } from "./demoCrew";
+import teamMembers from "./team.json";
+import { createCitizenDefinitions } from "./citizenBehaviors";
+import { citySearchSchema } from "./savedViews";
 import { generateMockCodeCityData } from "./mockData";
 
 const member: TeamMember = {
@@ -12,21 +14,41 @@ const member: TeamMember = {
   contributions: 1,
 };
 describe("team demonstration metrics", () => {
-  it("keeps exhibition characters distinct from real GitHub members and uses this repository", () => {
-    expect(demoCrew).toHaveLength(6);
+  it("discards removed demo-member filters from old shared URLs", () => {
+    const view = citySearchSchema.parse({ member: "demo-nova", crew: true });
+    expect(view.member).toBe("");
+    expect(view).not.toHaveProperty("crew");
+    expect(citySearchSchema.parse({ member: "thinthu" }).member).toBe("thinthu");
+  });
+  it("uses only the project's five real builders and their current repository", () => {
+    expect(teamMembers.map((person) => person.displayName)).toEqual([
+      "Ye Thihaa",
+      "Khant Lin Htoo",
+      "Thin Thu Win Aung",
+      "Thuriya Ye Naing",
+      "May Thu Zar Khin",
+    ]);
     expect(
-      demoCrew.every((person) => person.isDemo && !person.profileUrl && !person.avatarUrl),
+      teamMembers.every(
+        (person) => person.profileUrl && person.avatarUrl && !person.login.startsWith("demo-"),
+      ),
     ).toBe(true);
-    expect(new Set(demoCrew.map((person) => person.login)).size).toBe(6);
+    expect(new Set(teamMembers.map((person) => person.login)).size).toBe(5);
     const data = generateMockCodeCityData();
     expect(data.repos.map((repo) => repo.name)).toEqual(["DevHabit"]);
     expect(data.repos[0]?.modules).toHaveLength(24);
     const modules = data.repos.flatMap((repo) => repo.modules.map((module) => module.id));
     expect(
-      demoCrew
+      teamMembers
         .flatMap((person) => seededActivity(person, data.weeks, modules).weeks)
         .every((week) => week.modulesTouched.every((id) => modules.includes(id))),
     ).toBe(true);
+    const citizens = createCitizenDefinitions(
+      teamMembers.map((person) => seededActivity(person, data.weeks, modules)),
+      [],
+      28,
+    );
+    expect(citizens.filter((citizen) => citizen.kind === "team")).toHaveLength(5);
   });
   it("is deterministic and only references supplied modules", () => {
     const weeks = ["2026-11-02", "2026-11-09"];

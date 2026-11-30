@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 vi.mock("./team.server", () => ({
-  getTeam: async () => ({ members: [{ login: "builder", isDemo: false }], source: "github" }),
+  getTeam: async () => ({ members: [{ login: "builder" }], source: "github" }),
 }));
 vi.mock("convex/browser", () => ({
   ConvexHttpClient: class {

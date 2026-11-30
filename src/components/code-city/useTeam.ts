@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import localTeam from "./team.json";
 import { seededActivity } from "./seededMetrics";
-import { demoCrew } from "./demoCrew";
 import type { TeamDataProvider, TeamResponse } from "./teamTypes";
 
-export const demoTeamProvider: TeamDataProvider = {
+export const seededTeamProvider: TeamDataProvider = {
   loadMembers: async (signal) => {
     const response = await fetch("/api/team", { signal });
     if (!response.ok) throw new Error("Team unavailable");
@@ -12,12 +11,7 @@ export const demoTeamProvider: TeamDataProvider = {
   },
   activityFor: seededActivity,
 };
-export function useTeam(
-  weeks: string[],
-  moduleIds: string[],
-  provider = demoTeamProvider,
-  includeDemoCrew = true,
-) {
+export function useTeam(weeks: string[], moduleIds: string[], provider = seededTeamProvider) {
   const [team, setTeam] = useState<TeamResponse>({ members: [], source: "local", notice: null });
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -41,11 +35,8 @@ export function useTeam(
     return () => controller.abort();
   }, [provider]);
   const members = useMemo(
-    () =>
-      [...team.members, ...(includeDemoCrew ? demoCrew : [])].map((member) =>
-        provider.activityFor(member, weeks, moduleIds),
-      ),
-    [team.members, weeks, moduleIds, provider, includeDemoCrew],
+    () => team.members.map((member) => provider.activityFor(member, weeks, moduleIds)),
+    [team.members, weeks, moduleIds, provider],
   );
   return { ...team, members, loading };
 }

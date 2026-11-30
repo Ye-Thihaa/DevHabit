@@ -4,7 +4,6 @@ export type TeamMember = {
   avatarUrl: string;
   profileUrl: string;
   contributions: number;
-  isDemo?: boolean;
 };
 export type TeamResponse = {
   members: TeamMember[];
