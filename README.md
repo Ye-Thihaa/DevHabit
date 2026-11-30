@@ -10,6 +10,19 @@ OAuth login via `@convex-dev/auth`.
 For a beginner-friendly exhibition walkthrough, speaker script, slide outline,
 and rehearsal checklist, see [the project demonstration guide](docs/DEMONSTRATION_GUIDE.md).
 
+### Landing page content
+
+Edit the landing page sections, team one-liners, repository URL, and
+`footerEventName` in `src/components/landing/copy.ts`. The footer event name
+defaults to **Project Showcase**. Team portraits load from `/api/team`, with
+the five configured profiles in `team.json` available as the local fallback.
+The 12-building preview loads near the viewport, renders on demand, and keeps
+its height slider usable through an SVG fallback when WebGL or motion is disabled.
+
+The repository QR is a local SVG asset, not an external image-service request.
+After changing `repoUrl`, regenerate it with `python scripts/generate_repo_qr.py`
+(requires the Python `qrcode` package). The generator reads the URL from `copy.ts`.
+
 ## CI/CD Pipeline
 
 Every push to `dev` or `main` triggers a GitLab pipeline with two stages:
