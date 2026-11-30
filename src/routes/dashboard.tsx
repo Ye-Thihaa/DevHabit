@@ -40,7 +40,7 @@ import { api } from "@convex/_generated/api";
 function Reveal({ index, children }: { index: number; children: ReactNode }) {
   return (
     <div
-      className="animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500"
+      className="animate-in min-w-0 fade-in slide-in-from-bottom-3 fill-mode-both duration-500"
       style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
     >
       {children}
@@ -239,7 +239,7 @@ function Dashboard() {
           </p>
         )}
 
-        <div key={view} className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div key={view} className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
           {cards.map((card, i) => (
             <Reveal key={i} index={i}>
               {card}

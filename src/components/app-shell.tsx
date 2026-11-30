@@ -45,11 +45,11 @@ export function AppShell({ title, description, activeView, actions, children }: 
   return (
     <div
       className={cn(
-        "min-h-screen lg:grid lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out",
+        "min-h-screen min-w-0 overflow-x-clip lg:grid lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out",
         collapsed ? "lg:grid-cols-[72px_minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]",
       )}
     >
-      <aside className="sticky top-0 hidden h-screen overflow-hidden border-r border-border bg-card/40 lg:block">
+      <aside className="sticky top-0 z-20 hidden h-screen min-h-0 overflow-hidden border-r border-border bg-card/40 lg:block">
         <AppSidebar
           activeView={activeView}
           collapsed={collapsed}
@@ -57,7 +57,7 @@ export function AppShell({ title, description, activeView, actions, children }: 
         />
       </aside>
 
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col overflow-x-clip">
         <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -81,7 +81,7 @@ export function AppShell({ title, description, activeView, actions, children }: 
           </div>
         </header>
 
-        <main className="animate-content-in mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main className="animate-content-in mx-auto min-w-0 w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           {description && (
             <p className="mb-6 max-w-3xl text-sm text-muted-foreground">{description}</p>
           )}

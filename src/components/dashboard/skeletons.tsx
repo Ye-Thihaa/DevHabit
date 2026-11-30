@@ -372,8 +372,11 @@ export function AppShellSkeleton({
   variant?: "dashboard" | "log" | "settings" | "about";
 }) {
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[248px_minmax(0,1fr)]" aria-busy="true">
-      <aside className="sticky top-0 hidden h-screen border-r border-border bg-card/40 p-4 lg:flex lg:flex-col lg:gap-6">
+    <div
+      className="min-h-screen min-w-0 overflow-x-clip lg:grid lg:grid-cols-[248px_minmax(0,1fr)]"
+      aria-busy="true"
+    >
+      <aside className="sticky top-0 z-20 hidden h-screen min-h-0 overflow-hidden border-r border-border bg-card/40 p-4 lg:flex lg:flex-col lg:gap-6">
         <div className="flex items-center gap-2.5 px-1 pt-1">
           <Skeleton className="size-8 rounded-lg" />
           <Skeleton className="h-4 w-20" />
@@ -393,7 +396,7 @@ export function AppShellSkeleton({
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col overflow-x-clip">
         <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
             <Skeleton className="size-9 rounded-md lg:hidden" />
@@ -405,7 +408,7 @@ export function AppShellSkeleton({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main className="mx-auto min-w-0 w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           <Skeleton className="mb-6 h-4 w-full max-w-xl" />
 
           {variant === "dashboard" && (
