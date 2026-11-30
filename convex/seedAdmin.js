@@ -1,4 +1,5 @@
 import { internalMutation, internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v, ConvexError } from "convex/values";
 import { dateRange, shiftDateString } from "./lib/stats.js";
 import { computeSeedLogRow, mulberry32, requireSeedingEnabled, round } from "./seed.js";
@@ -406,7 +407,11 @@ export const seedDemoDataForUser = internalMutation({
     }
 
     const leetcodeRand = mulberry32(seed + 2);
-    const leetcode = await seedLeetcodeRows(ctx, userId, { startDate, endDate, rand: leetcodeRand });
+    const leetcode = await seedLeetcodeRows(ctx, userId, {
+      startDate,
+      endDate,
+      rand: leetcodeRand,
+    });
 
     return {
       startDate,
@@ -415,6 +420,242 @@ export const seedDemoDataForUser = internalMutation({
       dailyLogs: { written: logsWritten, skippedReal: logsSkippedReal },
       leetcode,
     };
+  },
+});
+
+const DEMO_SYNC_MESSAGE = "Complete demo seed (generated data)";
+
+async function seedWakatimeRows(ctx, userId, { startDate, endDate, seed }) {
+  const rand = mulberry32(seed);
+  let written = 0;
+  let skippedReal = 0;
+
+  for (const date of dateRange(startDate, endDate)) {
+    const existing = await ctx.db
+      .query("wakatimeDaily")
+      .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", date))
+      .unique();
+
+    if (existing && existing.isSeeded !== true) {
+      skippedReal++;
+      continue;
+    }
+
+    const codingSeconds = Math.round((2.2 + rand() * 4.4) * 3600);
+    const typescript = Math.round(codingSeconds * (0.35 + rand() * 0.2));
+    const python = Math.round(codingSeconds * (0.16 + rand() * 0.14));
+    const remaining = codingSeconds - typescript - python;
+    const row = {
+      date,
+      codingSeconds,
+      languages: [
+        { name: "TypeScript", seconds: typescript },
+        { name: "Python", seconds: python },
+        { name: "CSS", seconds: Math.round(remaining * 0.22) },
+        { name: "SQL", seconds: Math.round(remaining * 0.12) },
+        { name: "Markdown", seconds: Math.max(0, remaining - Math.round(remaining * 0.34)) },
+      ],
+      projects: [
+        { name: "devhabit", seconds: Math.round(codingSeconds * 0.62) },
+        { name: "api-lab", seconds: Math.round(codingSeconds * 0.23) },
+        {
+          name: "docs-and-learning",
+          seconds: Math.max(0, codingSeconds - Math.round(codingSeconds * 0.85)),
+        },
+      ],
+      longestSessionMinutes: Math.round(35 + rand() * 110),
+      fetchedAt: Date.now(),
+      isSeeded: true,
+    };
+
+    if (existing) await ctx.db.patch(existing._id, row);
+    else await ctx.db.insert("wakatimeDaily", { userId, ...row });
+    written++;
+  }
+
+  return { written, skippedReal };
+}
+
+async function seedRepoProfile(ctx, userId, seed) {
+  const now = Date.now();
+  const repos = [
+    {
+      fullName: "demo-developer/devhabit",
+      description: "Developer habit analytics dashboard",
+      primaryLanguage: "TypeScript",
+      topics: ["react", "convex", "analytics", "developer-tools"],
+      stars: 28,
+      isFork: false,
+      isPrivate: false,
+    },
+    {
+      fullName: "demo-developer/api-lab",
+      description: "Small experiments in APIs and data pipelines",
+      primaryLanguage: "Python",
+      topics: ["python", "api", "experiments"],
+      stars: 11,
+      isFork: false,
+      isPrivate: false,
+    },
+    {
+      fullName: "demo-developer/ui-playground",
+      description: "Reusable interface patterns and accessibility notes",
+      primaryLanguage: "CSS",
+      topics: ["ui", "accessibility", "design-system"],
+      stars: 7,
+      isFork: false,
+      isPrivate: true,
+    },
+    {
+      fullName: "demo-developer/convex-starter",
+      description: "A starter project used for experiments",
+      primaryLanguage: "TypeScript",
+      topics: ["convex", "starter"],
+      stars: 3,
+      isFork: true,
+      isPrivate: false,
+    },
+  ];
+
+  let written = 0;
+  for (const repo of repos) {
+    const existing = await ctx.db
+      .query("githubRepos")
+      .withIndex("by_user_and_name", (q) => q.eq("userId", userId).eq("fullName", repo.fullName))
+      .unique();
+    if (existing && existing.isSeeded !== true) continue;
+
+    const row = {
+      ...repo,
+      pushedAt: new Date(now - (written + 1) * 86400000 * 5).toISOString(),
+      createdAt: new Date(now - (written + 3) * 86400000 * 60).toISOString(),
+      fetchedAt: now,
+      isSeeded: true,
+    };
+    if (existing) await ctx.db.patch(existing._id, row);
+    else await ctx.db.insert("githubRepos", { userId, ...row });
+    written++;
+  }
+  return { written };
+}
+
+async function seedBurnoutHistoryRows(ctx, userId, { startDate, endDate }) {
+  const dates = [...dateRange(startDate, endDate)];
+  let written = 0;
+  for (let i = 0; i < dates.length; i++) {
+    const progress = dates.length <= 1 ? 1 : i / (dates.length - 1);
+    const score = Math.round(22 + progress * 38);
+    const row = {
+      date: dates[i],
+      score,
+      level: score >= 55 ? "high" : score >= 35 ? "moderate" : "low",
+      sampleSize: Math.min(28, i + 1),
+      ranAt: Date.now(),
+      isSeeded: true,
+    };
+    const existing = await ctx.db
+      .query("burnoutHistory")
+      .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", dates[i]))
+      .unique();
+    if (existing && existing.isSeeded !== true) continue;
+    if (existing) await ctx.db.patch(existing._id, row);
+    else await ctx.db.insert("burnoutHistory", { userId, ...row });
+    written++;
+  }
+  return { written };
+}
+
+async function seedSyncHistory(ctx, userId, { startDate, endDate, days }) {
+  const existing = await ctx.db
+    .query("syncRuns")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .filter((q) => q.eq(q.field("isSeeded"), true))
+    .collect();
+  if (existing.length > 0) return { written: 0 };
+
+  const kinds = ["calendar", "detailed", "wakatime", "repos", "leetcode"];
+  for (const kind of kinds) {
+    await ctx.db.insert("syncRuns", {
+      userId,
+      kind,
+      startDate,
+      endDate,
+      daysWritten: kind === "repos" ? 4 : days,
+      status: "ok",
+      message: DEMO_SYNC_MESSAGE,
+      ranAt: Date.now(),
+      isSeeded: true,
+    });
+  }
+  return { written: kinds.length };
+}
+
+async function seedDemoTeam(ctx, userId) {
+  const teams = await ctx.db
+    .query("teams")
+    .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+    .collect();
+  const existing = teams.find((team) => team.name === "DevHabit Demo Team");
+  if (existing) return { created: false };
+
+  const teamId = await ctx.db.insert("teams", {
+    name: "DevHabit Demo Team",
+    ownerId: userId,
+    githubRepoFullName: "demo-developer/devhabit",
+    createdAt: Date.now(),
+    isSeeded: true,
+  });
+  const user = await ctx.db.get(userId);
+  await ctx.db.insert("teamMembers", {
+    teamId,
+    email: user?.email ?? "demo@example.com",
+    userId,
+    role: "pm",
+    status: "active",
+    invitedAt: Date.now(),
+    joinedAt: Date.now(),
+    isSeeded: true,
+  });
+  await ctx.db.insert("teamMembers", {
+    teamId,
+    email: "teammate@example.com",
+    role: "member",
+    status: "pending",
+    inviteToken: `demo-${userId}`,
+    invitedAt: Date.now(),
+    isSeeded: true,
+  });
+  return { created: true };
+}
+
+export const seedCompleteDemoForUser = internalMutation({
+  args: {
+    userId: v.id("users"),
+    days: v.optional(v.number()),
+    seed: v.optional(v.number()),
+  },
+  handler: async (ctx, { userId, days = 90, seed = 42 }) => {
+    requireSeedingEnabled();
+    const user = await ctx.db.get(userId);
+    if (!user) throw new ConvexError(`No user with id ${userId}`);
+
+    const span = Math.min(Math.max(Math.floor(days), 14), 365);
+    const endDate = new Date().toISOString().slice(0, 10);
+    const startDate = shiftDateString(endDate, -(span - 1));
+    const base = await ctx.runMutation(internal.seedAdmin.seedDemoDataForUser, {
+      userId,
+      days: span,
+      seed,
+    });
+    const wakatime = await seedWakatimeRows(ctx, userId, { startDate, endDate, seed: seed + 3 });
+    const repos = await seedRepoProfile(ctx, userId, seed + 4);
+    const burnoutHistory = await seedBurnoutHistoryRows(ctx, userId, { startDate, endDate });
+    const syncRuns = await seedSyncHistory(ctx, userId, { startDate, endDate, days: span });
+    const team = await seedDemoTeam(ctx, userId);
+
+    if (!user.leetcodeUsername) await ctx.db.patch(userId, { leetcodeUsername: "demo-solver" });
+
+    return { ...base, wakatime, repos, burnoutHistory, syncRuns, team };
   },
 });
 

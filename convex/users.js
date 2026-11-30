@@ -38,7 +38,7 @@ export const setWakatimeApiKey = mutation({
     }
     const trimmed = wakatimeApiKey.trim();
     if (!trimmed) {
-      throw new ConvexError("WakaTime API key cannot be empty");
+      throw new ConvexError("WakaTime OAuth access token cannot be empty");
     }
     await ctx.db.patch(userId, { wakatimeApiKey: trimmed });
   },

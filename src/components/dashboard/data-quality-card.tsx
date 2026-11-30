@@ -24,13 +24,14 @@ export function DataQualityCard() {
   // button on a live app invites "why can't I click this".
   const seedingEnabled = useQuery(api.seed.isSeedingEnabled, {}) === true;
   const generateSeed = useMutation(api.seed.generateSeedData);
+  const generateCompleteDemo = useMutation(api.seed.seedCompleteDemoData);
   const clearSeed = useMutation(api.seed.clearSeedData);
 
-  const [busy, setBusy] = useState<null | "seed" | "clear">(null);
+  const [busy, setBusy] = useState<null | "seed" | "complete" | "clear">(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (kind: "seed" | "clear") => {
+  const run = async (kind: "seed" | "complete" | "clear") => {
     setBusy(kind);
     setMessage(null);
     setError(null);
@@ -39,6 +40,11 @@ export function DataQualityCard() {
         const res = await generateSeed({ days: 90, seed: 42 });
         setMessage(
           `Generated ${res.written} seeded day(s) (${res.startDate} → ${res.endDate}), skipped ${res.skippedReal} real entry(ies).`,
+        );
+      } else if (kind === "complete") {
+        const res = await generateCompleteDemo({ days: 90, seed: 42 });
+        setMessage(
+          `Generated the complete demo (${res.dailyLogs.written} daily logs, ${res.wakatime.written} WakaTime days, ${res.repos.written} repos, and ${res.team.created ? "a demo team" : "the existing demo team"}).`,
         );
       } else {
         const res = await clearSeed({});
@@ -67,10 +73,16 @@ export function DataQualityCard() {
               : "No data yet. Back-fill from GitHub for the measured side, and log a day or two from the daily log for the self-reported side."}
           </p>
           {seedingEnabled && (
-            <Button variant="outline" disabled={busy !== null} onClick={() => run("seed")}>
-              {busy === "seed" && <Loader2 className="size-4 animate-spin" />}
-              Generate 90 days of seed data
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={busy !== null} onClick={() => run("complete")}>
+                {busy === "complete" && <Loader2 className="size-4 animate-spin" />}
+                Generate complete demo
+              </Button>
+              <Button variant="ghost" disabled={busy !== null} onClick={() => run("seed")}>
+                {busy === "seed" && <Loader2 className="size-4 animate-spin" />}
+                Daily data only
+              </Button>
+            </div>
           )}
         </div>
       ) : (
@@ -291,6 +303,17 @@ export function DataQualityCard() {
           )}
 
           <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+            {seedingEnabled && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => run("complete")}
+              >
+                {busy === "complete" && <Loader2 className="size-4 animate-spin" />}
+                Generate complete demo (90d)
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

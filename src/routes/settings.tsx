@@ -18,7 +18,7 @@ export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Settings — devhabit" },
-      { name: "description", content: "Manage your connected WakaTime API key." },
+      { name: "description", content: "Manage your connected WakaTime OAuth token." },
     ],
   }),
   component: SettingsPage,
@@ -58,7 +58,7 @@ function SettingsPage() {
       await setWakatimeApiKey({ wakatimeApiKey: draft.trim() });
       setDraft("");
       setEditing(false);
-      setStatus({ kind: "success", message: "WakaTime key saved." });
+      setStatus({ kind: "success", message: "WakaTime OAuth token saved." });
     } catch (err) {
       setStatus({
         kind: "error",
@@ -77,7 +77,8 @@ function SettingsPage() {
       setConfirmingRemove(false);
       setStatus({
         kind: "success",
-        message: "WakaTime key removed. Coding hours will fall back to your daily log until you reconnect.",
+        message:
+          "WakaTime key removed. Coding hours will fall back to your daily log until you reconnect.",
       });
     } catch (err) {
       setStatus({
@@ -120,7 +121,7 @@ function SettingsPage() {
             ) : !hasKey && !editing ? (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-2">
-                  <Label htmlFor="wakatime-key">WakaTime API key</Label>
+                  <Label htmlFor="wakatime-key">WakaTime OAuth access token</Label>
                   <Input
                     id="wakatime-key"
                     placeholder="waka_..."
@@ -138,7 +139,7 @@ function SettingsPage() {
             ) : editing ? (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-2">
-                  <Label htmlFor="wakatime-key-replace">New WakaTime API key</Label>
+                  <Label htmlFor="wakatime-key-replace">New WakaTime OAuth access token</Label>
                   <Input
                     id="wakatime-key-replace"
                     placeholder="waka_..."
@@ -169,7 +170,7 @@ function SettingsPage() {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
                   <CheckCircle2 className="size-4 shrink-0 text-success" />
-                  <span className="text-muted-foreground">Connected —</span>
+                  <span className="text-muted-foreground">OAuth connected —</span>
                   <span className="font-mono text-xs">
                     {user?.wakatimeApiKey ? maskKey(user.wakatimeApiKey) : ""}
                   </span>
@@ -178,7 +179,7 @@ function SettingsPage() {
                 {!confirmingRemove ? (
                   <div className="flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                      Replace key
+                      Replace token
                     </Button>
                     <Button
                       variant="outline"
@@ -240,14 +241,14 @@ function SettingsPage() {
           )}
 
           <p className="mt-4 text-xs text-muted-foreground">
-            Find your key at{" "}
+            Get a personal OAuth token from{" "}
             <a
-              href="https://wakatime.com/settings/api-key"
+              href="https://wakatime.com/oauth"
               target="_blank"
               rel="noreferrer"
               className="underline"
             >
-              wakatime.com/settings/api-key
+              wakatime.com/oauth
             </a>
             .
           </p>

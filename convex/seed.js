@@ -1,4 +1,5 @@
 import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v, ConvexError } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { dateRange, shiftDateString } from "./lib/stats.js";
@@ -214,18 +215,69 @@ export const clearSeedData = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError("Not signed in");
 
-    const logs = await ctx.db
-      .query("dailyLogs")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
-
     let deleted = 0;
-    for (const log of logs) {
-      if (log.isSeeded === true) {
-        await ctx.db.delete(log._id);
-        deleted++;
+    for (const table of [
+      "dailyLogs",
+      "githubDaily",
+      "wakatimeDaily",
+      "burnoutHistory",
+      "githubRepos",
+      "leetcodeDaily",
+      "syncRuns",
+    ]) {
+      const rows = await ctx.db
+        .query(table)
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .collect();
+      for (const row of rows) {
+        if (row.isSeeded === true) {
+          await ctx.db.delete(row._id);
+          deleted++;
+        }
       }
     }
+
+    const teams = await ctx.db
+      .query("teams")
+      .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+      .collect();
+    for (const team of teams) {
+      if (team.isSeeded !== true) continue;
+      const members = await ctx.db
+        .query("teamMembers")
+        .withIndex("by_team", (q) => q.eq("teamId", team._id))
+        .collect();
+      for (const member of members) {
+        if (member.isSeeded === true) {
+          await ctx.db.delete(member._id);
+          deleted++;
+        }
+      }
+      await ctx.db.delete(team._id);
+      deleted++;
+    }
+
     return { deleted };
+  },
+});
+
+// One-click development demo: fills every dashboard data source for the
+// signed-in user. The actual writes live in seedAdmin.js so this remains
+// guarded by the same development-only flag as the smaller seed action.
+export const seedCompleteDemoData = mutation({
+  args: {
+    days: v.optional(v.number()),
+    seed: v.optional(v.number()),
+  },
+  handler: async (ctx, { days = 90, seed = 42 }) => {
+    requireSeedingEnabled();
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new ConvexError("Not signed in");
+
+    return await ctx.runMutation(internal.seedAdmin.seedCompleteDemoForUser, {
+      userId,
+      days,
+      seed,
+    });
   },
 });

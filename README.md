@@ -106,11 +106,30 @@ npx convex env set GROQ_API_KEY <key>
 ## 6. WakaTime sync (per-user, no setup needed here)
 
 WakaTime time-tracking is opt-in per user, not an env var: once signed in,
-each user pastes their own key (from
-https://wakatime.com/settings/api-key) into the "WakaTime ingestion" card on
-the dashboard.
+each user pastes a personal OAuth access token (from
+https://wakatime.com/oauth) into the "WakaTime ingestion" card on the
+dashboard. WakaTime editor API keys are write-only and are not valid for this
+app integration.
 
-## 7. Run the app
+## 7. Load a complete demo dataset (development only)
+
+To populate every dashboard area without connecting real GitHub, WakaTime, or
+LeetCode accounts, enable seeding on the dev deployment:
+
+```bash
+npx convex env set ALLOW_SEED_DATA true
+```
+
+Start the app, sign in, open the dashboard, and click **Generate complete demo
+(90d)** in the Data quality card. This creates clearly-labelled generated
+daily logs, GitHub activity, WakaTime activity, LeetCode snapshots, repository
+profile data, burnout history, ingestion history, and a demo team. Real rows
+are never overwritten.
+
+The generated data is for demonstrations and testing only. Do not enable
+`ALLOW_SEED_DATA` on a production deployment.
+
+## 8. Run the app
 
 With `npx convex dev` still running in one terminal, start the frontend in
 another:

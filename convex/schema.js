@@ -28,6 +28,8 @@ export default defineSchema({
     phone: v.optional(v.string()),
     phoneVerificationTime: v.optional(v.number()),
     isAnonymous: v.optional(v.boolean()),
+    // Kept for compatibility with existing Convex Auth/demo user records.
+    deviceId: v.optional(v.string()),
     githubUsername: v.optional(v.string()),
     wakatimeApiKey: v.optional(v.string()),
     // Public LeetCode handle. Not a credential — the profile data this app
@@ -154,6 +156,7 @@ export default defineSchema({
     // codingSeconds without this.
     longestSessionMinutes: v.optional(v.number()),
     fetchedAt: v.number(),
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_user_and_date", ["userId", "date"])
     .index("by_user", ["userId"]),
@@ -170,6 +173,7 @@ export default defineSchema({
     level: v.union(v.literal("low"), v.literal("moderate"), v.literal("high")),
     sampleSize: v.number(),
     ranAt: v.number(),
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_user_and_date", ["userId", "date"])
     .index("by_user", ["userId"]),
@@ -194,6 +198,7 @@ export default defineSchema({
     pushedAt: v.optional(v.string()),
     createdAt: v.optional(v.string()),
     fetchedAt: v.number(),
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_user_and_name", ["userId", "fullName"])
     .index("by_user", ["userId"]),
@@ -249,6 +254,7 @@ export default defineSchema({
     // that token's account, not literally "as" the PM.
     githubRepoFullName: v.optional(v.string()),
     createdAt: v.number(),
+    isSeeded: v.optional(v.boolean()),
   }).index("by_owner", ["ownerId"]),
 
   teamMembers: defineTable({
@@ -263,6 +269,7 @@ export default defineSchema({
     inviteToken: v.optional(v.string()),
     invitedAt: v.number(),
     joinedAt: v.optional(v.number()),
+    isSeeded: v.optional(v.boolean()),
   })
     .index("by_team", ["teamId"])
     .index("by_invite_token", ["inviteToken"])
@@ -286,5 +293,6 @@ export default defineSchema({
     status: v.union(v.literal("ok"), v.literal("error")),
     message: v.optional(v.string()),
     ranAt: v.number(),
+    isSeeded: v.optional(v.boolean()),
   }).index("by_user", ["userId"]),
 });

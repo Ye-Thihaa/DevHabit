@@ -26,7 +26,7 @@ export function WakatimeSyncCard() {
       await setWakatimeApiKey({ wakatimeApiKey: draft.trim() });
       setDraft("");
     } catch (err) {
-      setError(err instanceof ConvexError ? (err.data as string) : "Failed to save API key.");
+      setError(err instanceof ConvexError ? (err.data as string) : "Failed to save OAuth token.");
     }
   };
 
@@ -49,7 +49,7 @@ export function WakatimeSyncCard() {
   return (
     <Card
       title="WakaTime ingestion"
-      description="Measured coding time from your editor, pulled with your own WakaTime API key."
+      description="Measured coding time from your editor, pulled with your own WakaTime OAuth token."
       icon={Timer}
     >
       {user === undefined ? (
@@ -57,7 +57,7 @@ export function WakatimeSyncCard() {
       ) : !user?.wakatimeApiKey ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">
-            <Label htmlFor="wakatime-key">WakaTime API key</Label>
+            <Label htmlFor="wakatime-key">WakaTime OAuth access token</Label>
             <Input
               id="wakatime-key"
               placeholder="waka_..."
@@ -72,7 +72,7 @@ export function WakatimeSyncCard() {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">WakaTime key saved.</span>
+            <span className="text-muted-foreground">WakaTime OAuth token saved.</span>
             <Link to="/settings" className="ml-auto text-xs underline text-muted-foreground">
               Replace or remove key
             </Link>
@@ -84,17 +84,17 @@ export function WakatimeSyncCard() {
           {result && <p className="font-mono text-xs text-success">{result}</p>}
           {error && <p className="font-mono text-xs text-destructive">{error}</p>}
           <p className="text-xs text-muted-foreground">
-            Find your key at{" "}
+            Get a personal OAuth token from{" "}
             <a
-              href="https://wakatime.com/settings/api-key"
+              href="https://wakatime.com/oauth"
               target="_blank"
               rel="noreferrer"
               className="underline"
             >
-              wakatime.com/settings/api-key
+              wakatime.com/oauth
             </a>
-            . When present, WakaTime hours are used instead of your self-reported coding hours in
-            the burnout score.
+            . API keys from the editor plugin are not valid here. When present, WakaTime hours are
+            used instead of your self-reported coding hours in the burnout score.
           </p>
         </div>
       )}
