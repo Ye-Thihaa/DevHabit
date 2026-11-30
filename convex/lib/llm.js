@@ -4,15 +4,14 @@ import { ConvexError } from "convex/values";
 // (weekly summary, burnout assessment) share the same provider chain
 // instead of each hard-coding Anthropic.
 //
-// Order: Anthropic first when its key is set, Groq as the fallback, and
+// Order: Gemini when its key is set, otherwise Anthropic first when its key is set,
+// then Groq as the fallback, and
 // no provider at all if neither key is configured — callers handle that
 // last case by returning their own mock text, exactly as before.
 //
-// The point of the fallback is billing/quota outages: if Anthropic
-// answers 401/402/429/5xx (or the fetch itself fails), the call moves on
-// to Groq rather than surfacing an error to the user. A refusal or an
-// unparseable response is a real answer, not an outage, so it stops the
-// chain.
+// The Anthropic-to-Groq fallback is for billing/quota outages. Gemini is
+// intentionally exclusive when configured, so a stale secondary key cannot
+// unexpectedly receive the user's prompt.
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_MODEL = "claude-opus-5";
@@ -23,6 +22,9 @@ const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 // GROQ_MODEL env var if Groq deprecates this one too — no redeploy needed.
 const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
 
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
 // Thrown when a provider couldn't answer for reasons that have nothing to
 // do with the prompt — the next provider in the chain gets a turn.
 class ProviderUnavailable extends Error {
@@ -31,6 +33,19 @@ class ProviderUnavailable extends Error {
     this.provider = provider;
     this.detail = detail;
   }
+}
+
+function extractTextContent(content) {
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+
+  return content
+    .map((part) => {
+      if (typeof part === "string") return part;
+      return typeof part?.text === "string" ? part.text : "";
+    })
+    .join("")
+    .trim();
 }
 
 async function callAnthropic({ apiKey, prompt, maxTokens, label }) {
@@ -64,11 +79,50 @@ async function callAnthropic({ apiKey, prompt, maxTokens, label }) {
     throw new ConvexError(`Claude declined to ${label}.`);
   }
 
-  const textBlock = data.content?.find((block) => block.type === "text");
-  if (!textBlock) {
-    throw new ConvexError("Claude returned no text content.");
+  const text = extractTextContent(
+    data.content?.filter((block) => block.type === "text").map((block) => block.text),
+  );
+  if (!text) {
+    throw new ProviderUnavailable("Claude", "returned no text content");
   }
-  return { text: textBlock.text, provider: "Claude", model: ANTHROPIC_MODEL };
+  return { text, provider: "Claude", model: ANTHROPIC_MODEL };
+}
+
+async function callGemini({ apiKey, prompt, maxTokens, label }) {
+  const model = process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL;
+  let response;
+  try {
+    response = await fetch(`${GEMINI_URL}/${model}:generateContent`, {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": apiKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: maxTokens },
+      }),
+    });
+  } catch (err) {
+    throw new ProviderUnavailable("Gemini", `request failed (${err.message})`);
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new ProviderUnavailable("Gemini", `HTTP ${response.status} — ${text.slice(0, 300)}`);
+  }
+
+  const data = await response.json();
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
+    throw new ConvexError(`Gemini declined to ${label}.`);
+  }
+
+  const text = extractTextContent(candidate?.content?.parts);
+  if (!text) {
+    throw new ProviderUnavailable("Gemini", "returned no text content");
+  }
+  return { text, provider: "Gemini", model };
 }
 
 async function callGroq({ apiKey, prompt, maxTokens, label }) {
@@ -104,9 +158,9 @@ async function callGroq({ apiKey, prompt, maxTokens, label }) {
     throw new ConvexError(`The model declined to ${label}.`);
   }
 
-  const text = choice?.message?.content;
-  if (typeof text !== "string" || text.trim() === "") {
-    throw new ConvexError("The model returned no text content.");
+  const text = extractTextContent(choice?.message?.content);
+  if (!text) {
+    throw new ProviderUnavailable("Groq", "returned no text content");
   }
   return { text, provider: "Groq", model };
 }
@@ -115,12 +169,18 @@ async function callGroq({ apiKey, prompt, maxTokens, label }) {
 // configured at all — the caller's cue to return its mock.
 export async function generateText({ prompt, maxTokens, label }) {
   const chain = [];
-  if (process.env.ANTHROPIC_API_KEY) {
+  // When Gemini is configured, it is the explicit provider choice. Do not
+  // silently fall through to stale Anthropic/Groq credentials if it fails.
+  if (process.env.GEMINI_API_KEY) {
+    chain.push(() => callGemini({ apiKey: process.env.GEMINI_API_KEY, prompt, maxTokens, label }));
+  } else if (process.env.ANTHROPIC_API_KEY) {
     chain.push(() =>
       callAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY, prompt, maxTokens, label }),
     );
-  }
-  if (process.env.GROQ_API_KEY) {
+    if (process.env.GROQ_API_KEY) {
+      chain.push(() => callGroq({ apiKey: process.env.GROQ_API_KEY, prompt, maxTokens, label }));
+    }
+  } else if (process.env.GROQ_API_KEY) {
     chain.push(() => callGroq({ apiKey: process.env.GROQ_API_KEY, prompt, maxTokens, label }));
   }
   if (chain.length === 0) {
