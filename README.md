@@ -111,7 +111,149 @@ npx convex env set GROQ_API_KEY <key>
   failing. The burnout **score** is rule-based and never depends on an LLM —
   only its narration does.
 
-## 6. WakaTime sync (per-user, no setup needed here)
+## 6. Code City visualization
+
+The `/analytics/code-city` route currently uses a deterministic mock dataset
+from [src/components/code-city/mockData.ts](src/components/code-city/mockData.ts).
+To connect it to the real analytics API, keep the `CodeCityData` shape from
+[types.ts](src/components/code-city/types.ts), replace the `useMemo` call to
+`generateMockCodeCityData()` in `CodeCityPage.tsx` with a typed Convex query,
+and pass the returned `CodeCityData` into `useCityLayout`. The visualization
+is module-level by design: contributor names are context, not a developer
+ranking.
+
+### Code City team explorer
+
+This project uses TanStack Start. Its server route `src/routes/api/team.ts` exposes
+`GET /api/team`; it is deployed with the existing Vercel server, without a separate backend.
+Set these **server-side** environment variables in `.env.local` for local development
+and in Vercel Project Settings → Environment Variables for production, then redeploy:
+
+```dotenv
+GITHUB_REPO=Ye-Thihaa/DevHabit
+# Optional: needed for private repositories or collaborator access
+GITHUB_TOKEN=your_server_side_token
+```
+
+Never prefix the token with `VITE_`. A Convex environment variable alone does not
+configure this Vercel endpoint. Contributor identities come from GitHub, with
+collaborators merged when permitted. The server caches results for ten minutes;
+GitHub rate limits, network errors, empty results, or an unset repo use
+`src/components/code-city/team.json`. Edit that array with your real members'
+`login`, `displayName`, `avatarUrl`, `profileUrl`, and `contributions`. Its initial
+two entries were verified against the repository's public contributors on November
+30, 2026. Contribution counts there are snapshots, not live totals. Keep this
+file limited to public information you want to show at the exhibition.
+
+Member activity, shared-module trails, and celebrations are deterministic **Demo
+data**, seeded by GitHub login. `TeamDataProvider` in `teamTypes.ts` is the swap
+point: replace `demoTeamProvider` in `useTeam.ts`, keeping `loadMembers` and
+`activityFor` typed. A production metrics endpoint can return each member's
+`MemberWeek[]`; adapt those into `MemberActivity` instead of calling
+`seededActivity`. Module IDs must match the city dataset. Remove the Demo data
+labels only after all simulated metrics, links, and badge inputs are replaced.
+Module sizes, coverage, and complexity still originate in the city's mock provider.
+
+The exhibition starts with a compact horizontal builder strip above the scene.
+Two verified GitHub members are joined by six demo characters (Thin Thu Win Aung,
+Thuriya ye naing, May thuzar khin, Echo, Orbit, and Scout), each explicitly marked **Demo character**.
+Use **Demo crew (+6)** to hide the fictional characters. These characters have no
+GitHub profiles and are never returned by the real team API. Edit `demoCrew.ts`
+to adjust them. The seeded city now represents 24 areas of **DevHabit**, including
+its Convex services, routes, dashboard, and shared components. All activity remains
+simulated; it is not an analysis of source-code quality.
+
+Choose City, Galaxy, or Both worlds; select a roster name or 3D character to
+highlight project parts. Drag to orbit and scroll or pinch to zoom, or use the
+visible zoom/rotate buttons. The module picker provides keyboard access to every
+building. Clicking a building takes camera priority even when a member is selected;
+**Whole team** clears focus and restores the wide view. The table includes all weekly metrics. Project Explorer
+celebrates touching four parts; Review Hero celebrates twelve reviews; Streak
+Master celebrates a seven-day week. Badges appear only when their threshold is
+crossed in forward playback, and do not imply quality or developer ranking.
+Show mode starts a looping tour after twenty idle seconds; touch, mouse movement,
+scroll, or keyboard input pauses it for another twenty seconds. Reduced motion
+disables the tour, bobbing, pulsing, sparks, and confetti. Sound is disabled until
+audio assets are deliberately integrated.
+
+The lazy scene renders at most 24 members alphabetically (all remain available in
+the roster), caps instanced streams at 384 particles per layer (96 in low detail),
+and caps celebration bursts at 96 (24 in low detail). Force layout is computed in
+bounded synchronous ticks and stops immediately; textures are disposed on unmount,
+and declarative Three.js resources use R3F disposal. Low detail disables shadows
+and lowers pixel ratio. For the school show, test at 1920×1080 on the actual laptop
+and projector, check frame timing in browser performance tools during replay/tour,
+and use low detail if needed. Hardware 60fps performance is not guaranteed by a build.
+
+### Interactive playground, challenges, issues, and feed
+
+Open **What-if playground** to vary reviewers (1–8), PR size (50–800 lines),
+team size (1–24), and bug-fix focus. `simulation.ts` is a pure, typed educational
+model: review wait varies with squared work per reviewer, larger PRs increase
+cycle time and risk, and fix-focused time reduces risk while reserving delivery
+capacity. Baseline cycle time and wait are derived from seeded complexity and
+throughput from seeded weekly activity. These are **Simulation, not real
+measurement**. The neutral settings reproduce the seeded baseline. In simulation,
+building height shows relative throughput and color shows predicted bug density;
+the comparison strip reports baseline and simulated averages. Reset restores the
+seeded city. All values are bounded, but the formulas are not validated forecasts.
+
+**Challenges** are team goals, not personal scores. Add a typed entry to
+`challenges.ts` with a unique ID, adult/kid labels, hint, metric, direction, target,
+and optional module name. `challengeProgress()` computes completion; add a test
+showing the goal can be reached with available sliders. Completion IDs are stored
+in `devhabit:city-challenges:v1` in localStorage after hydration; **Reset progress**
+clears this browser's progress. Storage failures do not block play.
+
+**Issue creation defaults to demo mode**. Select a building, read its deterministic
+explanation, and choose Create issue (or Send a help note). Demo submits return a
+fake issue number and do not contact GitHub. Only real team identities appear in
+the assignee list; GitHub may still reject an unassignable contributor, in which
+case use Unassigned. The form explicitly says the observations are simulated.
+
+```dotenv
+GITHUB_REPO=Ye-Thihaa/DevHabit
+GITHUB_TOKEN=your_server_side_token
+DEMO_ISSUES=true
+```
+
+For deliberately enabled live writes, set `DEMO_ISSUES=false`, provide a GitHub
+token with Issues write permission, and set `ISSUE_WRITER_IDS` to a comma-separated
+allowlist of **Convex user document IDs**. `VITE_CONVEX_URL` must identify the
+deployment that owns those users. Obtain user IDs in the Convex dashboard; these
+are not editable GitHub usernames. The app verifies the signed-in session with
+that backend and checks the allowlist before using its GitHub token. Local demo
+sign-ins do not authorize real writes. The form requires a separate checkbox
+confirming the exact title/body/assignment before the live submit is enabled.
+Keep the GitHub token, writer allowlist and issue-mode flag on the Vercel server,
+not in client-prefixed variables. Restart locally or redeploy after changing them.
+The server requires same-origin JSON, validates with Zod, restricts assignees,
+and handles GitHub errors without returning the token. Live-write throttling and
+request-ID deduplication are per warm server instance; for a public deployment,
+use a shared rate-limit/idempotency store for cross-instance guarantees. A network
+timeout can have an unknown outcome: check GitHub before retrying.
+
+The **Activity feed** starts Paused. Demo mode emits seeded fictional activity
+every 3–6 seconds using real team names and current module IDs. Live mode explicitly
+reports that webhooks are not connected. `events.ts` defines the `EventSource`
+interface; implement `GitHubWebhookEventSource.subscribe()` using same-origin SSE
+or WebSockets backed by server-verified GitHub webhooks. Validate the webhook
+signature, reject replayed delivery IDs, normalize to `CityEvent`, then remove the
+simulated-event label for that source. Never put a GitHub token in a browser feed.
+Subscriptions return cleanup functions; the feed retains twelve entries, renders
+six, and the scene caps concurrent event effects at four (32 instanced particles,
+or eight in low detail). Reduced motion disables particles, pulses, bounce,
+confetti, tours, and animated camera travel while keeping textual feedback.
+
+Use **Find an action** or Ctrl/Cmd+K to find modules, views, challenges, feed and
+camera actions. Metric, date-range, timeline-week, speed, view, kid-label, detail,
+demo-crew settings, selected member, and selected module live in the URL; **Share view** copies it. Simulation inputs,
+live-writing confirmation, and completed goals are not shared in the URL. With
+Show mode enabled, twenty idle seconds resume the tour and disable the playground
+controls until mouse, touch, scroll or keyboard input returns control. Opening the
+issue dialog suspends the tour.
+
+## 7. WakaTime sync (per-user, no setup needed here)
 
 WakaTime time-tracking is opt-in per user, not an env var: once signed in,
 each user pastes a personal OAuth access token (from
@@ -119,7 +261,7 @@ https://wakatime.com/oauth) into the "WakaTime ingestion" card on the
 dashboard. WakaTime editor API keys are write-only and are not valid for this
 app integration.
 
-## 7. Load a complete demo dataset (development only)
+## 8. Load a complete demo dataset (development only)
 
 To populate every dashboard area without connecting real GitHub, WakaTime, or
 LeetCode accounts, enable seeding on the dev deployment:
@@ -137,7 +279,7 @@ are never overwritten.
 The generated data is for demonstrations and testing only. Do not enable
 `ALLOW_SEED_DATA` on a production deployment.
 
-## 8. Run the app
+## 9. Run the app
 
 With `npx convex dev` still running in one terminal, start the frontend in
 another:

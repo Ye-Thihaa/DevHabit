@@ -17,6 +17,9 @@ import { Route as LogRouteImport } from './routes/log'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TeamRouteImport } from './routes/team'
+import { Route as AnalyticsCodeCityRouteImport } from './routes/analytics/code-city'
+import { Route as ApiIssuesRouteImport } from './routes/api/issues'
+import { Route as ApiTeamRouteImport } from './routes/api/team'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +61,21 @@ const TeamRoute = TeamRouteImport.update({
   path: '/team',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnalyticsCodeCityRoute = AnalyticsCodeCityRouteImport.update({
+  id: '/analytics/code-city',
+  path: '/analytics/code-city',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIssuesRoute = ApiIssuesRouteImport.update({
+  id: '/api/issues',
+  path: '/api/issues',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTeamRoute = ApiTeamRouteImport.update({
+  id: '/api/team',
+  path: '/api/team',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +86,9 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
+  '/analytics/code-city': typeof AnalyticsCodeCityRoute
+  '/api/issues': typeof ApiIssuesRoute
+  '/api/team': typeof ApiTeamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +99,9 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
+  '/analytics/code-city': typeof AnalyticsCodeCityRoute
+  '/api/issues': typeof ApiIssuesRoute
+  '/api/team': typeof ApiTeamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +113,9 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
+  '/analytics/code-city': typeof AnalyticsCodeCityRoute
+  '/api/issues': typeof ApiIssuesRoute
+  '/api/team': typeof ApiTeamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +128,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/settings'
     | '/team'
+    | '/analytics/code-city'
+    | '/api/issues'
+    | '/api/team'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +141,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/settings'
     | '/team'
+    | '/analytics/code-city'
+    | '/api/issues'
+    | '/api/team'
   id:
     | '__root__'
     | '/'
@@ -121,6 +154,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/settings'
     | '/team'
+    | '/analytics/code-city'
+    | '/api/issues'
+    | '/api/team'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +168,9 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   SettingsRoute: typeof SettingsRoute
   TeamRoute: typeof TeamRoute
+  AnalyticsCodeCityRoute: typeof AnalyticsCodeCityRoute
+  ApiIssuesRoute: typeof ApiIssuesRoute
+  ApiTeamRoute: typeof ApiTeamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +231,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeamRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/analytics/code-city': {
+      id: '/analytics/code-city'
+      path: '/analytics/code-city'
+      fullPath: '/analytics/code-city'
+      preLoaderRoute: typeof AnalyticsCodeCityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/issues': {
+      id: '/api/issues'
+      path: '/api/issues'
+      fullPath: '/api/issues'
+      preLoaderRoute: typeof ApiIssuesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/team': {
+      id: '/api/team'
+      path: '/api/team'
+      fullPath: '/api/team'
+      preLoaderRoute: typeof ApiTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +264,9 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   SettingsRoute: SettingsRoute,
   TeamRoute: TeamRoute,
+  AnalyticsCodeCityRoute: AnalyticsCodeCityRoute,
+  ApiIssuesRoute: ApiIssuesRoute,
+  ApiTeamRoute: ApiTeamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

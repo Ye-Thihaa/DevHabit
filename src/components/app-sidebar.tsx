@@ -5,6 +5,7 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Building2,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
@@ -31,7 +32,7 @@ export type DashboardView = "overview" | "profile" | "analytics" | "sync";
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to: "/dashboard" | "/log" | "/settings" | "/about";
+  to: "/dashboard" | "/log" | "/settings" | "/about" | "/analytics/code-city";
   view?: DashboardView;
 };
 
@@ -42,6 +43,7 @@ const SECTIONS: { heading: string; items: NavItem[] }[] = [
       { label: "Overview", icon: LayoutDashboard, to: "/dashboard", view: "overview" },
       { label: "Developer profile", icon: UserRound, to: "/dashboard", view: "profile" },
       { label: "Analytics", icon: BarChart3, to: "/dashboard", view: "analytics" },
+      { label: "Code City", icon: Building2, to: "/analytics/code-city" },
       { label: "Sync", icon: RefreshCw, to: "/dashboard", view: "sync" },
     ],
   },
