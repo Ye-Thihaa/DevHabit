@@ -1,0 +1,53 @@
+export const copy = {
+  brand: "devhabit",
+  title: "DevHabit — a little city, built together",
+  description:
+    "Explore your team's project as a living city. Meet the builders, replay activity, and try a different way of working.",
+  login: "Log in",
+  skip: "Skip to content",
+  headline: ["A little code.", "A whole city."],
+  subtitle:
+    "See your team's code come alive as a city. Meet the people who build it, watch ideas move, and explore what happens next.",
+  enter: "Enter the City",
+  entering: "On our way…",
+  show: "Start Show Mode",
+  showHint: "The guided tour begins after 20 seconds of quiet.",
+  activity: "Activity at a glance",
+  cityNote: "Built together. A city for everyone to explore.",
+  scene: "A city skyline representing project activity",
+  staticView: "Use static skyline",
+  animatedView: "Use animated skyline",
+  staticNotice: "Static skyline · lighter on your device",
+  motionOff: "Pause animations",
+  motionOn: "Resume animations",
+  stats: [
+    { value: "1,284", label: "commits", icon: "commits" },
+    { value: "38", label: "bugs fixed", icon: "bugs" },
+    { value: "14", label: "streak days", icon: "streak" },
+  ],
+  explore: "One project. Three ways to explore.",
+  exploreBody: "You don't need to read code to see the bigger picture.",
+  features: [
+    {
+      id: "city",
+      title: "Explore the city",
+      body: "Every building is a part of the project. Take a closer look to discover what's changing.",
+      label: "A home for every idea",
+    },
+    {
+      id: "team",
+      title: "Meet the builders",
+      body: "Five real people, one shared project. Follow their little citizens through the streets.",
+      label: "Built together",
+    },
+    {
+      id: "whatif",
+      title: "Ask “what if?”",
+      body: "Smaller changes? More buddy checks? Move a slider and see how teamwork could change.",
+      label: "Try a different tomorrow",
+    },
+  ],
+  finalTitle: "Come on in. There's a place for you.",
+  finalBody: "Take a walk, follow an idea, and see what we built together.",
+  footer: "Made by five builders. Open to curious minds.",
+} as const;
