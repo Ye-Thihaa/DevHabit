@@ -15,3 +15,10 @@ export const skyline = Array.from({ length: 32 }, (_, index) => {
     hotspot: false,
   };
 });
+
+export const miniBuildings = skyline.slice(0, 12).map((building, index) => ({
+  ...building,
+  x: ((index % 4) - 1.5) * 2.3,
+  z: (Math.floor(index / 4) - 1) * 2.3,
+  height: 0.6 + building.height * 0.45,
+}));

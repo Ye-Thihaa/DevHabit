@@ -7,7 +7,13 @@ import { HeroBackdrop } from "@/components/landing/HeroBackdrop";
 import { StatChip } from "@/components/landing/StatChip";
 import { copy } from "@/components/landing/copy";
 import { citySearchSchema } from "@/components/code-city/savedViews";
+import { OverviewSections } from "@/components/landing/OverviewSections";
+import { MiniCity } from "@/components/landing/MiniCity";
+import { TeamSection } from "@/components/landing/TeamSection";
+import { ProjectSections } from "@/components/landing/ProjectSections";
+import { ProjectFooter } from "@/components/landing/ProjectFooter";
 import "@/components/landing/landing.css";
+import "@/components/landing/sections.css";
 
 const citySearch = citySearchSchema.parse({});
 
@@ -105,6 +111,7 @@ function Landing() {
             </a>
           </div>
         </section>
+        <OverviewSections />
         <section id="explore" className="landing-features">
           <div className="landing-section-title">
             <h2>{copy.explore}</h2>
@@ -116,6 +123,9 @@ function Landing() {
             ))}
           </div>
         </section>
+        <MiniCity reducedMotion={reduced} paused={paused} />
+        <TeamSection />
+        <ProjectSections />
         <section className="landing-final">
           <div>
             <h2>{copy.finalTitle}</h2>
@@ -124,13 +134,7 @@ function Landing() {
           <EnterButton entering={entering} onEnter={enter} />
         </section>
       </main>
-      <footer className="landing-footer">
-        <span>{copy.brand}</span>
-        <p>{copy.footer}</p>
-        <Link to="/analytics/code-city" search={citySearch}>
-          {copy.enter}
-        </Link>
-      </footer>
+      <ProjectFooter />
     </div>
   );
 }
