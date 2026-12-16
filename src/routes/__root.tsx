@@ -7,6 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
+import { Analytics, type BeforeSendEvent } from "@vercel/analytics/react";
 import { type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -128,6 +129,11 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+// Keep OAuth codes, invitation tokens and other URL parameters out of analytics.
+function pagePathOnly(event: BeforeSendEvent): BeforeSendEvent {
+  return { ...event, url: event.url.replace(/[?#].*$/, "") };
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -136,6 +142,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster position="bottom-right" />
+      {import.meta.env.PROD && <Analytics beforeSend={pagePathOnly} />}
     </QueryClientProvider>
   );
 }
