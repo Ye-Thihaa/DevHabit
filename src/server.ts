@@ -131,6 +131,18 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      // Convex falls back to SITE_URL when the OAuth return cookie is missing.
+      // Let the login route finish that exchange before showing the dashboard.
+      const code = url.searchParams.get("code");
+      if (request.method === "GET" && url.pathname === "/" && code) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: `/login?github=return&code=${encodeURIComponent(code)}`,
+            "cache-control": "no-store",
+          },
+        });
+      }
       if (
         request.method === "GET" &&
         (url.pathname === "/auth/callback" || url.pathname === "/auth/callback/")

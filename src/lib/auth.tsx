@@ -57,24 +57,28 @@ export function isEmbeddedInIframe(): boolean {
 
 function createSafeStorage(): SafeStorage {
   const memory = new Map<string, string>();
+  // A verifier belongs to one redirect in one tab. Keep session tokens in
+  // localStorage so returning users and other tabs still share the session.
+  const storageFor = (key: string) =>
+    key.startsWith(`${CONVEX_VERIFIER_KEY}_`) ? window.sessionStorage : window.localStorage;
   return {
     getItem(key) {
       try {
-        return window.localStorage.getItem(key);
+        return storageFor(key).getItem(key);
       } catch {
         return memory.get(key) ?? null;
       }
     },
     setItem(key, value) {
       try {
-        window.localStorage.setItem(key, value);
+        storageFor(key).setItem(key, value);
       } catch {
         memory.set(key, value);
       }
     },
     removeItem(key) {
       try {
-        window.localStorage.removeItem(key);
+        storageFor(key).removeItem(key);
       } catch {
         memory.delete(key);
       }
