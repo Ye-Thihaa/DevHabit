@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowDownRight, ArrowUpRight, Grid3x3 } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -85,7 +86,7 @@ export function CorrelationsCard() {
       icon={Grid3x3}
     >
       {result === undefined ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton className="my-4 h-40 w-full" aria-label="Loading analysis" />
       ) : (
         <>
           <CheckToggle checked={includeSeeded} onCheckedChange={setIncludeSeeded}>
@@ -144,70 +145,70 @@ export function CorrelationsCard() {
           </p>
 
           <TechnicalDetails label="Show the full grid and the numbers behind it">
-          <div className="-mx-1 overflow-x-auto">
-            <table className="w-full min-w-[880px] border-separate border-spacing-0.5 px-1">
-              <thead>
-                <tr>
-                  <th className="w-32" />
-                  {result.fields.map((f) => (
-                    <th
-                      key={f.key}
-                      className="pb-2 font-mono text-[11px] font-normal text-muted-foreground"
-                    >
-                      {FIELD_BY_KEY[f.key]?.short ?? f.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {result.fields.map((row) => (
-                  <tr key={row.key}>
-                    <th className="pr-3 text-right text-xs font-normal whitespace-nowrap text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          aria-hidden
-                          className={cn(
-                            "size-1.5 rounded-full",
-                            row.source !== "self" ? "bg-chart-2" : "bg-chart-5",
-                          )}
-                        />
-                        {row.label}
-                      </span>
-                    </th>
-                    {result.fields.map((col) => {
-                      const cell = result.matrix[row.key]?.[col.key] as Cell | undefined;
-                      if (!cell) {
-                        return <td key={col.key} className="rounded-md bg-muted px-2 py-2" />;
-                      }
-                      return (
-                        <td
-                          key={col.key}
-                          style={cellStyle(cell)}
-                          className={cn(
-                            "stat-num rounded-md px-2 py-2 text-center text-[11px]",
-                            cell.r !== null && !cell.significant && "text-muted-foreground",
-                          )}
-                          title={
-                            cell.underpowered
-                              ? `${row.label} × ${col.label}: only ${cell.n} overlapping day(s) — need ${result.minPairs}`
-                              : `${row.label} × ${col.label}: r = ${cell.r?.toFixed(2)}, n = ${cell.n}, ${formatP(cell.p)}`
-                          }
-                        >
-                          {cell.r === null ? "—" : cell.r.toFixed(2)}
-                          {cell.significant && <sup className="ml-0.5 text-[8px]">*</sup>}
-                        </td>
-                      );
-                    })}
+            <div className="-mx-1 overflow-x-auto">
+              <table className="w-full min-w-[880px] border-separate border-spacing-0.5 px-1">
+                <thead>
+                  <tr>
+                    <th className="w-32" />
+                    {result.fields.map((f) => (
+                      <th
+                        key={f.key}
+                        className="pb-2 font-mono text-[11px] font-normal text-muted-foreground"
+                      >
+                        {FIELD_BY_KEY[f.key]?.short ?? f.label}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {result.fields.map((row) => (
+                    <tr key={row.key}>
+                      <th className="pr-3 text-right text-xs font-normal whitespace-nowrap text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "size-1.5 rounded-full",
+                              row.source !== "self" ? "bg-chart-2" : "bg-chart-5",
+                            )}
+                          />
+                          {row.label}
+                        </span>
+                      </th>
+                      {result.fields.map((col) => {
+                        const cell = result.matrix[row.key]?.[col.key] as Cell | undefined;
+                        if (!cell) {
+                          return <td key={col.key} className="rounded-md bg-muted px-2 py-2" />;
+                        }
+                        return (
+                          <td
+                            key={col.key}
+                            style={cellStyle(cell)}
+                            className={cn(
+                              "stat-num rounded-md px-2 py-2 text-center text-[11px]",
+                              cell.r !== null && !cell.significant && "text-muted-foreground",
+                            )}
+                            title={
+                              cell.underpowered
+                                ? `${row.label} × ${col.label}: only ${cell.n} overlapping day(s) — need ${result.minPairs}`
+                                : `${row.label} × ${col.label}: r = ${cell.r?.toFixed(2)}, n = ${cell.n}, ${formatP(cell.p)}`
+                            }
+                          >
+                            {cell.r === null ? "—" : cell.r.toFixed(2)}
+                            {cell.significant && <sup className="ml-0.5 text-[8px]">*</sup>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-          <p className="mt-3 text-xs text-muted-foreground">
-            Darker squares (blue or red) mean a stronger link. Hover any square for the exact
-            numbers. Washed-out squares aren't reliable yet — there isn't enough data behind them.
-          </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Darker squares (blue or red) mean a stronger link. Hover any square for the exact
+              numbers. Washed-out squares aren't reliable yet — there isn't enough data behind them.
+            </p>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
@@ -237,8 +238,8 @@ export function CorrelationsCard() {
                 handful of stars are expected by chance alone. Treat a starred cell as a hypothesis
                 worth testing on new data, not a result — and note that a correlation between two
                 self-reported fields (
-                <span className="inline-block size-1.5 rounded-full bg-chart-5 align-middle" />)
-                can be produced by how you remember a day rather than by what happened in it.
+                <span className="inline-block size-1.5 rounded-full bg-chart-5 align-middle" />) can
+                be produced by how you remember a day rather than by what happened in it.
               </p>
             </div>
           </TechnicalDetails>

@@ -1,8 +1,15 @@
-import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import {
+  action,
+  internalAction,
+  internalMutation,
+  internalQuery,
+  query,
+} from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { shiftDateString } from "./lib/stats.js";
+import { withConnectionHealth } from "./lib/connectionHealth";
 
 // Problems solved, measured rather than remembered.
 //
@@ -199,34 +206,53 @@ export const listConnectedUsers = internalQuery({
 
 // User-triggered. Throws so the settings form can show why it failed.
 export const syncNow = action({
-  args: {},
-  handler: async (ctx) => {
+  args: { recordLog: v.optional(v.boolean()) },
+  handler: async (ctx, { recordLog = true }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError("Not signed in");
 
-    const username = await ctx.runQuery(internal.leetcode.getUsernameFor, { userId });
-    if (!username) {
-      throw new ConvexError("Add your LeetCode username in Settings before syncing.");
-    }
+    return withConnectionHealth(
+      ctx,
+      userId,
+      "leetcode",
+      async () => {
+        const username = await ctx.runQuery(internal.leetcode.getUsernameFor, { userId });
+        if (!username) {
+          throw new ConvexError("Add your LeetCode username in Settings before syncing.");
+        }
 
-    try {
-      const totals = await fetchProfile(username);
-      const result = await ctx.runMutation(internal.leetcode.writeSnapshot, {
-        userId,
-        date: todayString(),
-        ...totals,
-      });
-      await ctx.runMutation(internal.leetcode.recordSyncRun, { userId, status: "ok" });
-      return result;
-    } catch (err) {
-      const message = err instanceof ConvexError ? String(err.data) : `Sync failed: ${err.message}`;
-      await ctx.runMutation(internal.leetcode.recordSyncRun, {
-        userId,
-        status: "error",
-        message: message.slice(0, 300),
-      });
-      throw err instanceof ConvexError ? err : new ConvexError(message);
-    }
+        try {
+          const totals = await fetchProfile(username);
+          const result = await ctx.runMutation(internal.leetcode.writeSnapshot, {
+            userId,
+            date: todayString(),
+            ...totals,
+          });
+          if (recordLog) {
+            await ctx.runMutation(internal.leetcode.recordSyncRun, { userId, status: "ok" });
+          }
+          return result;
+        } catch (err) {
+          const message =
+            err instanceof ConvexError ? String(err.data) : `Sync failed: ${err.message}`;
+          if (recordLog) {
+            await ctx.runMutation(internal.leetcode.recordSyncRun, {
+              userId,
+              status: "error",
+              message: message.slice(0, 300),
+            });
+          }
+          throw err instanceof ConvexError ? err : new ConvexError(message);
+        }
+      },
+      (result) => ({
+        startDate: result.date,
+        endDate: result.date,
+        records: 1,
+        activity: result.solvedToday ?? null,
+        unit: "problems",
+      }),
+    );
   },
 });
 
@@ -276,13 +302,29 @@ export const snapshotAllConnectedUsers = internalAction({
 
     for (const { userId, username } of users) {
       try {
-        const totals = await fetchProfile(username);
-        await ctx.runMutation(internal.leetcode.writeSnapshot, {
+        await withConnectionHealth(
+          ctx,
           userId,
-          date: todayString(),
-          ...totals,
-        });
-        await ctx.runMutation(internal.leetcode.recordSyncRun, { userId, status: "ok" });
+          "leetcode",
+          async () => {
+            const totals = await fetchProfile(username);
+            const result = await ctx.runMutation(internal.leetcode.writeSnapshot, {
+              userId,
+              date: todayString(),
+              ...totals,
+            });
+            await ctx.runMutation(internal.leetcode.recordSyncRun, { userId, status: "ok" });
+            return result;
+          },
+          (result) => ({
+            startDate: result.date,
+            endDate: result.date,
+            records: 1,
+            activity: result.solvedToday ?? null,
+            unit: "problems",
+          }),
+          { identity: username },
+        );
         ok++;
       } catch (err) {
         failed++;

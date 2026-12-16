@@ -51,7 +51,7 @@ const SOURCES = [
     icon: PenLine,
     name: "Your daily log",
     kind: "Self-reported",
-    what: "Sleep, coffee, AI tool usage, problems solved, task difficulty, and your own 1–10 rating of the day.",
+    what: "Sleep, coding hours and problems solved. Connected WakaTime and LeetCode accounts supply measured time and practice instead.",
     limit:
       "Typed in by you, from memory, usually after the fact. Subject to recall bias — and the days you forget to log are often the unusual ones, which biases every statistic that uses them.",
   },
@@ -90,8 +90,8 @@ function AboutPage() {
           </p>
           <p>
             The distinction matters because a correlation between two things you typed in yourself
-            can be produced by how you <em>remember</em> a day rather than by what happened in it.
-            A correlation between something you typed and something GitHub measured cannot.
+            can be produced by how you <em>remember</em> a day rather than by what happened in it. A
+            correlation between something you typed and something GitHub measured cannot.
           </p>
         </Section>
 
@@ -203,8 +203,8 @@ function AboutPage() {
             </li>
             <li>
               <span className="font-medium text-foreground">How you compare to others.</span> The
-              app holds no data about any other developer. Every comparison it makes is against
-              your own earlier weeks.
+              app holds no data about any other developer. Every comparison it makes is against your
+              own earlier weeks.
             </li>
             <li>
               <span className="font-medium text-foreground">Anything about a missing day.</span> A

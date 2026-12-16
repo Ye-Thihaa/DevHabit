@@ -84,12 +84,7 @@ describe("getTodaySnapshot reference", () => {
         date,
         codingHours,
         sleepHours: 7,
-        coffeeIntake: 1,
-        aiToolUsageMinutes: 0,
         problemsSolved: 1,
-        taskDifficulty: 2,
-        experienceLevel: 3,
-        programmingScore: 5,
       });
     });
   }

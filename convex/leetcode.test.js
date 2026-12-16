@@ -173,7 +173,10 @@ describe("leetcode.syncNow", () => {
     const t = convexTest(schema);
     const userId = await makeUser(t, { leetcodeUsername: "nobody-here" });
     const asUser = await signInAs(t, userId);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: { matchedUser: null } })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ data: { matchedUser: null } })),
+    );
 
     await expect(asUser.action(api.leetcode.syncNow, {})).rejects.toThrow(
       /No public LeetCode profile/,
@@ -194,7 +197,9 @@ describe("leetcode.syncNow", () => {
     const asUser = await signInAs(t, userId);
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ error: "rate limited" }, { ok: false, status: 429 })),
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ error: "rate limited" }, { ok: false, status: 429 })),
     );
 
     await expect(asUser.action(api.leetcode.syncNow, {})).rejects.toThrow(ConvexError);

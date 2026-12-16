@@ -1,0 +1,116 @@
+.city-presentation-bar,
+.city-collapse-label {
+  display: none;
+}
+.city-workspace.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100dvh;
+  max-width: none;
+  padding: 16px;
+  overflow: hidden;
+  color: var(--foreground);
+  background: var(--background);
+}
+.city-workspace.is-fullscreen > * {
+  margin-block: 0;
+}
+.is-fullscreen .city-presentation-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.city-presentation-bar h2 {
+  margin-right: auto;
+  font-size: 18px;
+  font-weight: 600;
+}
+.is-fullscreen .city-options {
+  flex-shrink: 0;
+  max-height: 35dvh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.is-fullscreen .city-main {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.is-fullscreen .city-scene-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.is-fullscreen .city-scene-column > * {
+  margin-block: 0;
+  flex-shrink: 0;
+}
+.is-fullscreen .city-scene-column > .city-viewport {
+  flex: 1;
+  min-height: 180px;
+  height: auto;
+  border-radius: 12px;
+}
+.is-fullscreen .city-scene-help {
+  display: none;
+}
+.is-fullscreen .city-inspector {
+  min-height: 0;
+  overflow: auto;
+}
+.is-fullscreen .city-collapse-label {
+  display: list-item;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 10px 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.is-fullscreen .city-citizen-options[open] {
+  max-height: 32dvh;
+  overflow: auto;
+}
+.is-fullscreen .city-activity-options {
+  flex-shrink: 0;
+  max-height: 28dvh;
+  overflow: auto;
+}
+.is-fullscreen .city-replay input {
+  margin-top: 0;
+}
+@media (min-width: 900px) {
+  .is-fullscreen .city-main:has(.city-inspector) {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+@media (max-width: 899px) {
+  .is-fullscreen .city-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .is-fullscreen .city-inspector {
+    max-height: 30dvh;
+  }
+}
+@media (max-width: 640px) {
+  .city-workspace.is-fullscreen {
+    padding: 10px;
+    gap: 8px;
+  }
+  .is-fullscreen .city-options {
+    max-height: 30dvh;
+  }
+  .city-presentation-bar h2 {
+    font-size: 16px;
+  }
+}

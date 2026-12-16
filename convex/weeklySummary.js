@@ -13,12 +13,7 @@ function toPromptRows(rows) {
       ? {
           codingHours: row.codingHours,
           sleepHours: row.sleepHours,
-          coffeeIntake: row.coffeeIntake,
-          aiToolUsageMinutes: row.aiToolUsageMinutes,
           problemsSolved: row.problemsSolved,
-          taskDifficulty: row.taskDifficulty,
-          experienceLevel: row.experienceLevel,
-          programmingScore: row.programmingScore,
           isSyntheticSeedData: row.isSeeded,
         }
       : null,
@@ -43,9 +38,9 @@ function buildPrompt(rows, stats) {
   return `You are analyzing one week of a software developer's tracked coding habits.
 
 The data has two provenances and you must respect the difference:
-- "selfReported" fields (sleep, coding hours, coffee, task difficulty, etc.) were typed in by the developer.
+- "selfReported" fields (sleep, coding hours and practice) were typed in by the developer.
 - "measuredFromGithub" fields came from the GitHub API — objective, but only covers work that reached GitHub.
-${hasSeeded ? '- Some rows are flagged isSyntheticSeedData: true — that is GENERATED DEMO DATA, not a real observation.' : ""}
+${hasSeeded ? "- Some rows are flagged isSyntheticSeedData: true — that is GENERATED DEMO DATA, not a real observation." : ""}
 
 Days may be missing on either side; a null means no data, not a zero.
 
@@ -57,7 +52,7 @@ ${JSON.stringify(stats, null, 2)}
 
 Write a short, skimmable summary using this exact structure:
 - Exactly 3 bullet points, each ONE short sentence (under 20 words).
-- Cover both sides: at least one bullet should reference self-reported habits (sleep/coding hours/coffee/etc.) and at least one should reference the measured GitHub numbers.
+- Cover both sides: at least one bullet should reference self-reported habits (sleep, coding hours or practice) and at least one should reference the measured GitHub numbers.
 ${hasSeeded ? '- If a bullet draws on self-reported data, note in that same bullet that it is demo data (a few words, e.g. "(demo data)") — don\'t write a separate disclaimer sentence.' : ""}
 - Start each line with "- ".
 - No intro sentence, no closing summary line, no headers — just the 3 bullets.

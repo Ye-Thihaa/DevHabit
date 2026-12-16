@@ -209,7 +209,8 @@ export const getTodaySnapshot = query({
     const user = await ctx.db.get(userId);
     const goalHours = user?.goals?.codingHours ?? null;
 
-    const referenceKind = goalHours !== null ? "goal" : personalAverage !== null ? "average" : "default";
+    const referenceKind =
+      goalHours !== null ? "goal" : personalAverage !== null ? "average" : "default";
 
     return {
       date: today,
@@ -477,7 +478,6 @@ export const getDataQuality = query({
         fieldCompleteness: [],
         githubDetail: { calendar: 0, detailed: 0, migrated: 0 },
         longestGap: 0,
-        syncRuns: [],
       };
     }
 
@@ -552,12 +552,6 @@ export const getDataQuality = query({
       }
     }
 
-    const syncRuns = await ctx.db
-      .query("syncRuns")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .order("desc")
-      .take(8);
-
     // How much of the raw diff volume was generated rather than written. On a
     // JS project this is routinely over 99%, which is the whole argument for
     // not using raw line counts as an output measure.
@@ -603,15 +597,6 @@ export const getDataQuality = query({
       fieldCompleteness,
       githubDetail,
       longestGap,
-      syncRuns: syncRuns.map((run) => ({
-        kind: run.kind,
-        startDate: run.startDate,
-        endDate: run.endDate,
-        daysWritten: run.daysWritten,
-        status: run.status,
-        message: run.message ?? null,
-        ranAt: run.ranAt,
-      })),
     };
   },
 });

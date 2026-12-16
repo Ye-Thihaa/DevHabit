@@ -11,13 +11,6 @@ import { DatePicker } from "@/components/date-picker";
 import { Button } from "@/components/ui/button";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { SELF_FIELDS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
@@ -28,8 +21,7 @@ export const Route = createFileRoute("/log")({
       { title: "Daily Log — devhabit" },
       {
         name: "description",
-        content:
-          "Record the things GitHub can't measure: sleep, coffee, focus time, task difficulty and how the day felt.",
+        content: "Record the things GitHub can't measure: sleep, coding time and practice.",
       },
       { property: "og:title", content: "Daily Log — devhabit" },
       {
@@ -41,19 +33,8 @@ export const Route = createFileRoute("/log")({
   component: DailyLog,
 });
 
-const scaleFields = SELF_FIELDS.filter((f) => f.scale);
-
-const DEFAULTS: Record<string, string> = {
-  taskDifficulty: "3",
-  experienceLevel: "4",
-  programmingScore: "7",
-};
-
 function emptyValues() {
-  return Object.fromEntries(SELF_FIELDS.map((f) => [f.key, DEFAULTS[f.key] ?? ""])) as Record<
-    string,
-    string
-  >;
+  return Object.fromEntries(SELF_FIELDS.map((f) => [f.key, ""])) as Record<string, string>;
 }
 
 function DailyLog() {
@@ -70,9 +51,7 @@ function DailyLog() {
     () =>
       SELF_FIELDS.filter(
         (f) =>
-          !f.scale &&
-          !(hasWakatime && f.key === "codingHours") &&
-          !(hasLeetcode && f.key === "problemsSolved"),
+          !(hasWakatime && f.key === "codingHours") && !(hasLeetcode && f.key === "problemsSolved"),
       ),
     [hasWakatime, hasLeetcode],
   );
@@ -138,12 +117,7 @@ function DailyLog() {
     for (const f of numberFields) {
       const raw = values[f.key] ?? "";
       if (raw.trim() === "") {
-        // Every one of these fields has min 0 or 1, so "nothing happened" is
-        // always expressible as an explicit number — 0 cups of coffee is a
-        // real, valid answer, just one that has to be typed rather than left
-        // blank. Naming that here matters because the field's placeholder is
-        // also literally "0", so a cleared box and a committed zero can look
-        // identical at a glance; this message is what tells them apart.
+        // Zero and an unanswered field have different meanings.
         next[f.key] =
           f.min === 0
             ? "Required — enter 0 if none, rather than leaving it blank."
@@ -178,7 +152,7 @@ function DailyLog() {
       // connected, codingHours is omitted rather than sent as a stale/empty
       // value, so analytics.buildDataset's measured figure isn't overwritten.
       const payload = Object.fromEntries(
-        [...numberFields, ...scaleFields].map((f) => [f.key, Number(values[f.key])]),
+        numberFields.map((f) => [f.key, Number(values[f.key])]),
       ) as Record<string, number>;
 
       const result = await saveDailyLog({ date: dateStr, ...payload });
@@ -196,17 +170,6 @@ function DailyLog() {
       setSaving(false);
     }
   };
-
-  const scaleOptions = useMemo(
-    () =>
-      Object.fromEntries(
-        scaleFields.map((f) => [
-          f.key,
-          Array.from({ length: f.max ?? 5 }, (_, i) => String(i + 1)),
-        ]),
-      ),
-    [],
-  );
 
   if (isLoading || !isAuthenticated) {
     return (
@@ -235,8 +198,8 @@ function DailyLog() {
           <div className="mt-3 flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
             <Timer className="mt-0.5 size-4 shrink-0" />
             <p>
-              Coding hours are pulled from WakaTime instead — sync them from the WakaTime ingestion
-              card on the dashboard rather than typing them in here.
+              Coding hours are pulled from WakaTime instead — sync them from the WakaTime sync card
+              on the dashboard rather than typing them in here.
             </p>
           </div>
         )}
@@ -286,27 +249,6 @@ function DailyLog() {
                   invalid={Boolean(errors[f.key])}
                 />
                 <FieldError message={errors[f.key]} />
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 grid gap-5 sm:grid-cols-3">
-            {scaleFields.map((f) => (
-              <div key={f.key} className="space-y-2">
-                <Label htmlFor={f.key}>{f.label}</Label>
-                <Select value={values[f.key] ?? "1"} onValueChange={(v) => set(f.key, v)}>
-                  <SelectTrigger id={f.key} className="stat-num w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(scaleOptions[f.key] ?? []).map((n) => (
-                      <SelectItem key={n} value={n} className="stat-num">
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="font-mono text-xs text-muted-foreground">{f.hint}</p>
               </div>
             ))}
           </div>

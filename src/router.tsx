@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { ConvexQueryClient } from "@convex-dev/react-query";
-import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { AppConvexProvider } from "./lib/auth";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
@@ -28,7 +28,9 @@ export const getRouter = () => {
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
     Wrap: ({ children }) => (
-      <ConvexAuthProvider client={convexQueryClient.convexClient}>{children}</ConvexAuthProvider>
+      <AppConvexProvider client={convexQueryClient.convexClient} isLocal={false}>
+        {children}
+      </AppConvexProvider>
     ),
   });
   setupRouterSsrQueryIntegration({ router, queryClient });

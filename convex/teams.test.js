@@ -39,9 +39,7 @@ describe("createTeam", () => {
     const { teamId } = await asPm.mutation(api.teams.createTeam, { name: "Rocket" });
     const teams = await asPm.query(api.teams.getMyTeams, {});
 
-    expect(teams).toEqual([
-      { teamId, name: "Rocket", role: "pm", githubRepoFullName: null },
-    ]);
+    expect(teams).toEqual([{ teamId, name: "Rocket", role: "pm", githubRepoFullName: null }]);
   });
 
   test("rejects an empty name", async () => {
@@ -172,7 +170,10 @@ describe("invite + accept flow", () => {
       inviteToken,
       joinUrl: "https://example.com/join-team?token=abc",
     });
-    expect(result).toMatchObject({ sent: false, joinUrl: "https://example.com/join-team?token=abc" });
+    expect(result).toMatchObject({
+      sent: false,
+      joinUrl: "https://example.com/join-team?token=abc",
+    });
   });
 });
 
@@ -201,12 +202,7 @@ describe("getTeamOverview — privacy boundary", () => {
           date,
           codingHours: 5,
           sleepHours: 4.5, // deliberately low — would hint at burnout if leaked
-          coffeeIntake: 6,
-          aiToolUsageMinutes: 30,
           problemsSolved: 1,
-          taskDifficulty: 5,
-          experienceLevel: 3,
-          programmingScore: 7,
         });
         await ctx.db.insert("githubDaily", {
           userId: memberId,
@@ -224,21 +220,18 @@ describe("getTeamOverview — privacy boundary", () => {
     const overview = await asPm.query(api.teams.getTeamOverview, { teamId });
     const serialized = JSON.stringify(overview);
 
-    expect(serialized).not.toMatch(/sleepHours|coffeeIntake|taskDifficulty|programmingScore/);
+    expect(serialized).not.toMatch(/sleepHours/);
     expect(serialized).not.toMatch(/"score"|"components"/);
 
     const memberRow = overview.members.find((m) => m.email === "dev@example.com");
-    expect(memberRow.commits).toBe(29); // 7-day overview window × 4 commits/day
+    expect(memberRow.commits).toBe(28); // 7-day overview window × 4 commits/day
     expect(["low", "moderate", "high", null]).toContain(memberRow.burnoutLevel);
   });
 
   test("scopes coding hours to the linked repo's WakaTime project once one is linked", async () => {
     const t = convexTest(schema);
     vi.stubEnv("GITHUB_TOKEN", "gh-test");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ full_name: "acme/widgets" })),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ full_name: "acme/widgets" })));
 
     const pmId = await makeUser(t);
     const asPm = await signInAs(t, pmId);
@@ -305,11 +298,71 @@ describe("getTeamOverview — privacy boundary", () => {
     });
 
     const asMember = await signInAs(t, memberId);
-    await expect(asMember.query(api.teams.getTeamOverview, { teamId })).rejects.toThrow(ConvexError);
+    await expect(asMember.query(api.teams.getTeamOverview, { teamId })).rejects.toThrow(
+      ConvexError,
+    );
   });
 });
 
 describe("GitHub repo linking", () => {
+  test.each([
+    " https://github.com/Ye-Thihaa/DevHabit.git ",
+    "https://github.com/Ye-Thihaa/DevHabit/",
+    "git@github.com:Ye-Thihaa/DevHabit.git",
+    "Ye-Thihaa/DevHabit",
+  ])("normalizes %s before calling GitHub and storing the link", async (ownerRepo) => {
+    const t = convexTest(schema);
+    vi.stubEnv("GITHUB_TOKEN", "gh-test");
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ full_name: "Ye-Thihaa/DevHabit" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const asPm = await signInAs(t, await makeUser(t));
+    const { teamId } = await asPm.mutation(api.teams.createTeam, { name: "Rocket" });
+    expect(await asPm.action(api.teams.linkGithubRepo, { teamId, ownerRepo })).toEqual({
+      fullName: "Ye-Thihaa/DevHabit",
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.github.com/repos/Ye-Thihaa/DevHabit");
+    expect((await asPm.query(api.teams.getMyTeams, {}))[0].githubRepoFullName).toBe(
+      "Ye-Thihaa/DevHabit",
+    );
+  });
+
+  test.each([
+    "https://example.com/acme/widgets",
+    "https://github.com/acme/widgets/tree/main",
+    "acme/../widgets",
+    "acme/widgets?bad=1",
+    "https://github.com/acme",
+    "https://user:password@github.com/acme/widgets",
+  ])("rejects malformed input %s before requesting GitHub", async (ownerRepo) => {
+    const t = convexTest(schema);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const asPm = await signInAs(t, await makeUser(t));
+    const { teamId } = await asPm.mutation(api.teams.createTeam, { name: "Rocket" });
+    await expect(asPm.action(api.teams.linkGithubRepo, { teamId, ownerRepo })).rejects.toThrow(
+      "Enter owner/repo",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each([404, 401])(
+    "does not store a link when GitHub denies access with HTTP %s",
+    async (status) => {
+      const t = convexTest(schema);
+      vi.stubEnv("GITHUB_TOKEN", "gh-test");
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({}, { ok: false, status })));
+      const asPm = await signInAs(t, await makeUser(t));
+      const { teamId } = await asPm.mutation(api.teams.createTeam, { name: "Rocket" });
+      await expect(
+        asPm.action(api.teams.linkGithubRepo, {
+          teamId,
+          ownerRepo: "https://github.com/acme/widgets.git",
+        }),
+      ).rejects.toThrow(status === 401 ? "GITHUB_TOKEN (HTTP 401)" : '"acme/widgets"');
+      expect((await asPm.query(api.teams.getMyTeams, {}))[0].githubRepoFullName).toBeNull();
+    },
+  );
+
   test("links an existing repo the token can see", async () => {
     const t = convexTest(schema);
     vi.stubEnv("GITHUB_TOKEN", "gh-test");
@@ -319,7 +372,10 @@ describe("GitHub repo linking", () => {
     const asPm = await signInAs(t, pmId);
     const { teamId } = await asPm.mutation(api.teams.createTeam, { name: "Rocket" });
 
-    const result = await asPm.action(api.teams.linkGithubRepo, { teamId, ownerRepo: "acme/widgets" });
+    const result = await asPm.action(api.teams.linkGithubRepo, {
+      teamId,
+      ownerRepo: "acme/widgets",
+    });
     expect(result).toEqual({ fullName: "acme/widgets" });
 
     const teams = await asPm.query(api.teams.getMyTeams, {});

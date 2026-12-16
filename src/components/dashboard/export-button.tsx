@@ -7,6 +7,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { FIELDS } from "@/lib/fields";
 import type { DatasetRow } from "@/lib/analytics-types";
 import { api } from "@convex/_generated/api";
+import { toast } from "sonner";
 
 // One row per date, exactly the joined dataset every statistic in the app is
 // computed from — so a number here can be checked against the number on the
@@ -40,13 +41,21 @@ export function ExportButton() {
       );
       const today = new Date().toISOString().slice(0, 10);
       downloadCsv(`devhabit-${today}.csv`, csv);
+    } catch {
+      toast.error("Could not export your data. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Button variant="outline" size="sm" onClick={() => void run()} disabled={busy}>
+    <Button
+      variant="outline"
+      className="min-h-11 min-w-11"
+      aria-label={busy ? "Preparing CSV" : "Export CSV"}
+      onClick={() => void run()}
+      disabled={busy}
+    >
       <Download className="size-4" />
       <span className="hidden sm:inline">{busy ? "Preparing…" : "Export CSV"}</span>
     </Button>

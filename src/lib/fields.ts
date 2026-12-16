@@ -8,12 +8,7 @@ export type FieldKey =
   // self-reported
   | "codingHours"
   | "sleepHours"
-  | "coffeeIntake"
-  | "aiToolUsageMinutes"
   | "problemsSolved"
-  | "taskDifficulty"
-  | "experienceLevel"
-  | "programmingScore"
   // measured from GitHub
   | "commits"
   | "pullRequestsOpened"
@@ -65,28 +60,6 @@ export const FIELDS: FieldDef[] = [
     hint: "hours",
   },
   {
-    key: "coffeeIntake",
-    label: "Coffee Intake",
-    short: "Coffee",
-    source: "self",
-    unit: "cups",
-    min: 0,
-    max: 30,
-    step: "1",
-    hint: "cups",
-  },
-  {
-    key: "aiToolUsageMinutes",
-    label: "AI Tool Usage",
-    short: "AI",
-    source: "self",
-    unit: "min",
-    min: 0,
-    max: 1440,
-    step: "5",
-    hint: "minutes",
-  },
-  {
     key: "problemsSolved",
     label: "Problems Solved",
     short: "Solved",
@@ -95,36 +68,6 @@ export const FIELDS: FieldDef[] = [
     max: 200,
     step: "1",
     hint: "count",
-  },
-  {
-    key: "taskDifficulty",
-    label: "Task Difficulty",
-    short: "Diff",
-    source: "self",
-    min: 1,
-    max: 5,
-    scale: true,
-    hint: "1 = trivial, 5 = brutal",
-  },
-  {
-    key: "experienceLevel",
-    label: "Experience Level",
-    short: "Exp",
-    source: "self",
-    min: 1,
-    max: 5,
-    scale: true,
-    hint: "1 = new, 5 = expert",
-  },
-  {
-    key: "programmingScore",
-    label: "Programming Score",
-    short: "Score",
-    source: "self",
-    min: 1,
-    max: 10,
-    scale: true,
-    hint: "self-rated 1–10",
   },
 
   { key: "commits", label: "Commits", short: "Commits", source: "github" },
@@ -148,7 +91,14 @@ export const FIELDS: FieldDef[] = [
     hint: "minutes",
   },
 
-  { key: "burnoutScore", label: "Burnout Score", short: "Burnout", source: "derived", min: 0, max: 100 },
+  {
+    key: "burnoutScore",
+    label: "Burnout Score",
+    short: "Burnout",
+    source: "derived",
+    min: 0,
+    max: 100,
+  },
 ];
 
 export const SELF_FIELDS = FIELDS.filter((f) => f.source === "self");

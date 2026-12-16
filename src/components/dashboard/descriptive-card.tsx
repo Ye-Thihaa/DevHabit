@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sigma } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -43,7 +44,11 @@ export function DescriptiveCard({ range }: { range: number }) {
       </CheckToggle>
 
       {stats === undefined ? (
-        <p className="mt-5 text-sm text-muted-foreground">Loading…</p>
+        <Skeleton className="my-4 h-40 w-full" aria-label="Loading analysis" />
+      ) : stats.totalDays === 0 ? (
+        <p className="mt-4 text-muted-foreground">
+          No data in this range. Sync a source or add a daily log.
+        </p>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">

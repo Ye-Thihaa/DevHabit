@@ -35,7 +35,12 @@ const TODAY = new Date().toISOString().slice(0, 10);
 // Fills a 14-day window ending at `endDate` with identical daily rows across
 // all three sources, so tests can move one field away from the baseline and
 // see exactly one signal react.
-async function seedWindow(t, userId, endDate, { sleepHours = 7, commits = 3, nightShare = 0 } = {}) {
+async function seedWindow(
+  t,
+  userId,
+  endDate,
+  { sleepHours = 7, commits = 3, nightShare = 0 } = {},
+) {
   await t.run(async (ctx) => {
     for (let i = 0; i < 14; i++) {
       const date = shiftDateString(endDate, -i);
@@ -44,12 +49,7 @@ async function seedWindow(t, userId, endDate, { sleepHours = 7, commits = 3, nig
         date,
         codingHours: 4,
         sleepHours,
-        coffeeIntake: 1,
-        aiToolUsageMinutes: 0,
         problemsSolved: 1,
-        taskDifficulty: 2,
-        experienceLevel: 3,
-        programmingScore: 5,
       });
       const nightCommits = Math.round(commits * nightShare);
       await ctx.db.insert("githubDaily", {
@@ -92,12 +92,7 @@ describe("getBurnoutRisk", () => {
           date: shiftDateString(TODAY, -i),
           codingHours: 4,
           sleepHours: 7,
-          coffeeIntake: 1,
-          aiToolUsageMinutes: 0,
           problemsSolved: 1,
-          taskDifficulty: 2,
-          experienceLevel: 3,
-          programmingScore: 5,
         });
       }
     });
@@ -123,6 +118,12 @@ describe("getBurnoutRisk", () => {
     expect(result.score).not.toBeNull();
     expect(result.score).toBeGreaterThan(0);
     expect(result.sampleSize).toBe(14);
+    expect(result.components.map((component) => component.key)).toEqual([
+      "sleep",
+      "hoursUp",
+      "outputDown",
+      "nightShare",
+    ]);
 
     const sleep = result.components.find((c) => c.key === "sleep");
     expect(sleep.available).toBe(true);

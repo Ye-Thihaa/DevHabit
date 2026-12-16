@@ -36,7 +36,7 @@ export function RepoProfileCard() {
     setBusy(true);
     setError(null);
     try {
-      await sync({});
+      await sync({ recordLog: false });
     } catch (err) {
       setError(err instanceof ConvexError ? (err.data as string) : "Sync failed.");
     } finally {

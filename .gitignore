@@ -51,5 +51,8 @@ backups/
 convex/_generated/ai/
 skills-lock.json
 
+# Generated poster exports; recreate with npm run poster:export.
+exports/
+
 # Nested duplicate project folder (not part of the build).
 DevHabit/

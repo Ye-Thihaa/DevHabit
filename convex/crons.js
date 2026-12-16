@@ -3,6 +3,12 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+crons.interval(
+  "sync GitHub team collaborators",
+  { minutes: 15 },
+  internal.githubCollaborators.syncBatch,
+);
+
 // Keeps WakaTime data (and the "Today" card it feeds) fresh without the user
 // needing to remember to click Sync — see convex/wakatime.js for why this
 // only pulls a 2-day lookback rather than the user-triggered 30-day sync.

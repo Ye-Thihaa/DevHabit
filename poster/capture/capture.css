@@ -1,0 +1,142 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/poster/assets/space-grotesk-400.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/poster/assets/space-grotesk-500.woff2") format("woff2");
+  font-weight: 500;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/poster/assets/space-grotesk-700.woff2") format("woff2");
+  font-weight: 600 700;
+}
+html,
+body {
+  margin: 0;
+  background: #fff;
+  color: #12233f;
+}
+.capture-dashboard {
+  --background: #fff;
+  --foreground: #12233f;
+  --card: #fff;
+  --muted: #e8edf8;
+  --muted-foreground: #344b69;
+  --border: #b5c4df;
+  --primary: #354ed1;
+  --chart-1: #354ed1;
+  --chart-2: #12776d;
+  --chart-3: #a95608;
+  width: 1720px;
+  padding: 20px 24px;
+  background: #fff;
+  color: var(--foreground);
+  font:
+    400 36px/1.2 "Space Grotesk",
+    sans-serif;
+}
+.capture-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 16px;
+}
+.capture-stats > div {
+  padding: 16px 22px;
+  border: 2px solid #b5c4df;
+  border-radius: 18px;
+  background: #f0f4ff;
+}
+.capture-stats p {
+  font-size: 40px;
+  color: #344b69;
+}
+.capture-stats strong {
+  display: block;
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 8px;
+  color: #12233f;
+}
+.capture-grid {
+  display: block;
+}
+.capture-dashboard .app-card {
+  padding: 20px 24px;
+  border: 2px solid #b5c4df;
+  box-shadow: none;
+}
+.capture-dashboard .app-card h2 {
+  font-size: 40px;
+  line-height: 1.2;
+  color: #12233f;
+}
+.capture-dashboard .app-card > div:first-child > span,
+.capture-dashboard .app-card > div:first-child p,
+.capture-dashboard .app-card > div.mt-5 > div:first-child,
+.capture-dashboard details,
+.capture-dashboard .app-card > div.mt-5 > p {
+  display: none;
+}
+.capture-dashboard .app-card > div.mt-5 {
+  margin-top: 16px;
+}
+.capture-dashboard .app-card ul {
+  font-size: 40px;
+  color: #12233f;
+  margin-top: 0;
+  gap: 32px;
+}
+.capture-dashboard .app-card ul li span {
+  width: 18px;
+  height: 18px;
+}
+.capture-dashboard .h-72 {
+  height: 235px;
+}
+.capture-dashboard .recharts-cartesian-axis-tick text {
+  font-size: 40px !important;
+  fill: #344b69 !important;
+}
+.capture-dashboard .recharts-cartesian-axis-line,
+.capture-dashboard .recharts-cartesian-axis-tick-line,
+.capture-dashboard .recharts-cartesian-grid line {
+  stroke-width: 2px;
+}
+.capture-dashboard .recharts-line-curve {
+  stroke-width: 3px;
+}
+.capture-dashboard *,
+.capture-dashboard *::before,
+.capture-dashboard *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.capture-dashboard .recharts-xAxis .recharts-cartesian-axis-tick {
+  display: none;
+}
+.capture-dashboard .recharts-surface {
+  overflow: visible;
+}
+.capture-dashboard .app-card {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-bottom: 0;
+}
+.capture-date-range {
+  display: flex;
+  justify-content: space-between;
+  border: 2px solid #b5c4df;
+  border-top: 0;
+  border-radius: 0 0 18px 18px;
+  background: white;
+  padding: 8px 32px 16px 100px;
+  color: #344b69;
+  font-size: 40px;
+}

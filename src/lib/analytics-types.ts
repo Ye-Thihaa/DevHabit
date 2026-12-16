@@ -122,15 +122,6 @@ export type DataQuality = {
   }[];
   githubDetail: { calendar: number; detailed: number; migrated: number };
   longestGap: number;
-  syncRuns: {
-    kind: "calendar" | "detailed" | "migration";
-    startDate: string;
-    endDate: string;
-    daysWritten: number;
-    status: "ok" | "error";
-    message: string | null;
-    ranAt: number;
-  }[];
 };
 
 export type PredictionResult = {

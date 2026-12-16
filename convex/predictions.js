@@ -37,12 +37,7 @@ async function buildPairs(ctx, userId, predictorField, outcomeField, lag) {
     Object.assign(ensure(log.date), {
       codingHours: log.codingHours,
       sleepHours: log.sleepHours,
-      coffeeIntake: log.coffeeIntake,
-      aiToolUsageMinutes: log.aiToolUsageMinutes,
       problemsSolved: log.problemsSolved,
-      taskDifficulty: log.taskDifficulty,
-      experienceLevel: log.experienceLevel,
-      programmingScore: log.programmingScore,
       isSeeded: log.isSeeded === true,
     });
   }
