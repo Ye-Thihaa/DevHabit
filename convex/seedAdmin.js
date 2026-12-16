@@ -175,19 +175,14 @@ const BURNOUT_WINDOW_DAYS = 14;
 
 // Deliberately shaped to max out every component burnout.getBurnoutRisk
 // checks (see convex/burnout.js): sleep down, coding hours up while commits
-// fall, more late-night commits, difficulty and coffee up. "healthy" is the
+// fall, and more late-night commits. "healthy" is the
 // prior-14-day baseline the score diffs against; "burnout" is the recent 14.
 function computeBurnoutPhaseLogRow(rand, { phase }) {
   const healthy = phase === "healthy";
   return {
     codingHours: round(healthy ? 3.2 + rand() * 1.6 : 6.8 + rand() * 2.2),
     sleepHours: round(healthy ? 7.0 + rand() * 1.0 : 4.3 + rand() * 1.0),
-    coffeeIntake: Math.round(healthy ? 1 + rand() * 2 : 4 + rand() * 3),
-    aiToolUsageMinutes: Math.round(healthy ? 30 + rand() * 60 : 80 + rand() * 120),
     problemsSolved: Math.round(healthy ? 2 + rand() * 3 : rand() * 2),
-    taskDifficulty: Math.round(healthy ? 1 + rand() * 2 : 4 + rand()),
-    experienceLevel: 4,
-    programmingScore: Math.round(healthy ? 6 + rand() * 3 : 3 + rand() * 3),
   };
 }
 
@@ -632,9 +627,10 @@ export const seedCompleteDemoForUser = internalMutation({
   args: {
     userId: v.id("users"),
     days: v.optional(v.number()),
+    recordLog: v.optional(v.boolean()),
     seed: v.optional(v.number()),
   },
-  handler: async (ctx, { userId, days = 90, seed = 42 }) => {
+  handler: async (ctx, { userId, days = 90, seed = 42, recordLog = true }) => {
     requireSeedingEnabled();
     const user = await ctx.db.get(userId);
     if (!user) throw new ConvexError(`No user with id ${userId}`);
@@ -650,7 +646,9 @@ export const seedCompleteDemoForUser = internalMutation({
     const wakatime = await seedWakatimeRows(ctx, userId, { startDate, endDate, seed: seed + 3 });
     const repos = await seedRepoProfile(ctx, userId, seed + 4);
     const burnoutHistory = await seedBurnoutHistoryRows(ctx, userId, { startDate, endDate });
-    const syncRuns = await seedSyncHistory(ctx, userId, { startDate, endDate, days: span });
+    const syncRuns = recordLog
+      ? await seedSyncHistory(ctx, userId, { startDate, endDate, days: span })
+      : { written: 0 };
     const team = await seedDemoTeam(ctx, userId);
 
     if (!user.leetcodeUsername) await ctx.db.patch(userId, { leetcodeUsername: "demo-solver" });

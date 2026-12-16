@@ -15,6 +15,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as JoinTeamRouteImport } from './routes/join-team'
 import { Route as LogRouteImport } from './routes/log'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PosterRouteImport } from './routes/poster'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TeamRouteImport } from './routes/team'
 import { Route as AnalyticsCodeCityRouteImport } from './routes/analytics/code-city'
@@ -51,6 +52,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PosterRoute = PosterRouteImport.update({
+  id: '/poster',
+  path: '/poster',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/join-team': typeof JoinTeamRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
+  '/poster': typeof PosterRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
   '/analytics/code-city': typeof AnalyticsCodeCityRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/join-team': typeof JoinTeamRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
+  '/poster': typeof PosterRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
   '/analytics/code-city': typeof AnalyticsCodeCityRoute
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/join-team': typeof JoinTeamRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
+  '/poster': typeof PosterRoute
   '/settings': typeof SettingsRoute
   '/team': typeof TeamRoute
   '/analytics/code-city': typeof AnalyticsCodeCityRoute
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/join-team'
     | '/log'
     | '/login'
+    | '/poster'
     | '/settings'
     | '/team'
     | '/analytics/code-city'
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | '/join-team'
     | '/log'
     | '/login'
+    | '/poster'
     | '/settings'
     | '/team'
     | '/analytics/code-city'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/join-team'
     | '/log'
     | '/login'
+    | '/poster'
     | '/settings'
     | '/team'
     | '/analytics/code-city'
@@ -166,6 +178,7 @@ export interface RootRouteChildren {
   JoinTeamRoute: typeof JoinTeamRoute
   LogRoute: typeof LogRoute
   LoginRoute: typeof LoginRoute
+  PosterRoute: typeof PosterRoute
   SettingsRoute: typeof SettingsRoute
   TeamRoute: typeof TeamRoute
   AnalyticsCodeCityRoute: typeof AnalyticsCodeCityRoute
@@ -217,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/poster': {
+      id: '/poster'
+      path: '/poster'
+      fullPath: '/poster'
+      preLoaderRoute: typeof PosterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -262,6 +282,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinTeamRoute: JoinTeamRoute,
   LogRoute: LogRoute,
   LoginRoute: LoginRoute,
+  PosterRoute: PosterRoute,
   SettingsRoute: SettingsRoute,
   TeamRoute: TeamRoute,
   AnalyticsCodeCityRoute: AnalyticsCodeCityRoute,

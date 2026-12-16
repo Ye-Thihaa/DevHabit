@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/dashboard/card";
 import { api } from "@convex/_generated/api";
+import { ConnectionHealthStatus } from "./connection-health-status";
 
 // Connecting/replacing/removing the username lives on Settings, next to
 // WakaTime's key. This mirrors WakatimeSyncCard's split: the sync action
@@ -25,7 +26,7 @@ export function LeetcodeSyncCard() {
     setResult(null);
     setError(null);
     try {
-      const res = await syncNow({});
+      const res = await syncNow({ recordLog: false });
       setResult(
         res.solvedToday === undefined
           ? `First snapshot recorded — ${res.totalSolved} solved total. Tomorrow's sync starts the daily count.`
@@ -40,10 +41,13 @@ export function LeetcodeSyncCard() {
 
   return (
     <Card
-      title="LeetCode ingestion"
+      title="LeetCode sync"
       description="Measured problems solved from your public LeetCode profile."
       icon={Code2}
     >
+      <div className="mb-4">
+        <ConnectionHealthStatus provider="leetcode" busy={busy} showSyncLink={false} />
+      </div>
       {user === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : !user?.leetcodeUsername ? (
@@ -56,7 +60,7 @@ export function LeetcodeSyncCard() {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">Connected as</span>
+            <span className="text-muted-foreground">Username saved:</span>
             <span className="font-mono text-xs">{user.leetcodeUsername}</span>
             <Link to="/settings" className="ml-auto text-xs underline text-muted-foreground">
               Replace or disconnect

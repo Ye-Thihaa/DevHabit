@@ -14,12 +14,7 @@ type CheckToggleProps = {
   className?: string;
 };
 
-export function CheckToggle({
-  checked,
-  onCheckedChange,
-  children,
-  className,
-}: CheckToggleProps) {
+export function CheckToggle({ checked, onCheckedChange, children, className }: CheckToggleProps) {
   return (
     <button
       type="button"

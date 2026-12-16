@@ -13,7 +13,7 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+    <section className="app-card min-w-0 rounded-2xl border border-border/60 bg-card p-5 sm:p-6">
       <div className="flex min-w-0 items-start gap-3">
         {Icon && (
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
@@ -21,7 +21,7 @@ export function Card({
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="truncate font-medium">{title}</h2>
+          <h2 className="text-lg leading-snug font-semibold">{title}</h2>
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { useAuthActions } from "@/lib/auth";
 import {
@@ -15,6 +16,8 @@ import {
   Settings,
   Terminal,
   UserRound,
+  Users,
+  ChevronDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -23,37 +26,40 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
 
-// The three dashboard views used to be tabs sitting above the cards. As
-// sidebar entries they read as places you go rather than a control you
-// operate, which is what the reference layouts do — and because they are
-// links carrying ?view=, the back button and a pasted URL both work.
-export type DashboardView = "overview" | "profile" | "analytics" | "sync";
+// Home is the simple entry point. Existing dashboard views keep their
+// ?view= URLs under Advanced analysis, so bookmarks and Back still work.
+export type DashboardView = "home" | "overview" | "profile" | "analytics" | "sync";
 
 type NavItem = {
   label: string;
   icon: LucideIcon;
-  to: "/dashboard" | "/log" | "/settings" | "/about" | "/analytics/code-city";
+  to: "/dashboard" | "/log" | "/settings" | "/about" | "/team" | "/analytics/code-city";
   view?: DashboardView;
 };
 
 const SECTIONS: { heading: string; items: NavItem[] }[] = [
   {
-    heading: "Dashboard",
+    heading: "Workspace",
     items: [
-      { label: "Overview", icon: LayoutDashboard, to: "/dashboard", view: "overview" },
+      { label: "Home", icon: LayoutDashboard, to: "/dashboard", view: "home" },
+      { label: "Team", icon: Users, to: "/team" },
+    ],
+  },
+  {
+    heading: "Advanced analysis",
+    items: [
+      { label: "Personal overview", icon: Activity, to: "/dashboard", view: "overview" },
       { label: "Developer profile", icon: UserRound, to: "/dashboard", view: "profile" },
       { label: "Analytics", icon: BarChart3, to: "/dashboard", view: "analytics" },
       { label: "Code City", icon: Building2, to: "/analytics/code-city" },
       { label: "Sync", icon: RefreshCw, to: "/dashboard", view: "sync" },
+      { label: "Daily log", icon: PenLine, to: "/log" },
+      { label: "What's measured", icon: BookOpen, to: "/about" },
     ],
   },
   {
-    heading: "Your data",
-    items: [
-      { label: "Daily log", icon: PenLine, to: "/log" },
-      { label: "Settings", icon: Settings, to: "/settings" },
-      { label: "What's measured", icon: BookOpen, to: "/about" },
-    ],
+    heading: "Preferences",
+    items: [{ label: "Settings", icon: Settings, to: "/settings" }],
   },
 ];
 
@@ -85,6 +91,12 @@ export function AppSidebar({
   const navigate = useNavigate();
   const { signOut } = useAuthActions();
   const user = useQuery(api.users.getCurrentUser);
+  const [advancedOpen, setAdvancedOpen] = useState(
+    activeView !== undefined && activeView !== "home",
+  );
+  useEffect(() => {
+    if (activeView && activeView !== "home") setAdvancedOpen(true);
+  }, [activeView]);
 
   const displayName = user?.name ?? user?.githubUsername ?? "Signed in";
 
@@ -111,7 +123,7 @@ export function AppSidebar({
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {collapsed ? (
               <PanelLeftOpen className="size-4" />
@@ -122,51 +134,75 @@ export function AppSidebar({
         )}
       </div>
 
-      <nav className="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden pr-1">
+      <nav
+        aria-label="Main navigation"
+        className="min-h-0 w-full flex-1 space-y-6 overflow-y-auto overflow-x-hidden pr-1"
+      >
         {SECTIONS.map((section) => (
           <div key={section.heading} className="space-y-1">
             {collapsed ? (
               // The heading text has nowhere to go at 72px, but the grouping
               // still needs to read as a grouping — hence a rule instead.
               <div aria-hidden className="mx-auto mb-2 h-px w-6 bg-border" />
+            ) : section.heading === "Advanced analysis" ? (
+              <button
+                type="button"
+                className="mb-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                aria-expanded={advancedOpen}
+                aria-controls="advanced-navigation"
+                onClick={() => setAdvancedOpen((open) => !open)}
+              >
+                Advanced analysis
+                <ChevronDown
+                  aria-hidden
+                  className={cn("size-4 shrink-0", advancedOpen && "rotate-180")}
+                />
+              </button>
             ) : (
-              <p className="px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/70 uppercase">
+              <p className="px-2 pb-2 text-sm font-medium tracking-wide text-muted-foreground uppercase">
                 {section.heading}
               </p>
             )}
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  // A view-less item (Daily log, Settings) leans on the
-                  // router's own active matching; the dashboard trio has to
-                  // compare ?view= itself, since all three share one route.
-                  {...(item.view ? { search: { view: item.view } } : {})}
-                  onClick={onNavigate}
-                  title={collapsed ? item.label : undefined}
-                  className={cn(
-                    "flex items-center gap-3 whitespace-nowrap rounded-lg px-2 py-2 text-sm transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98]",
-                    "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                    collapsed && "justify-center px-0",
-                    item.view &&
-                      activeView === item.view &&
-                      "bg-accent font-medium text-accent-foreground",
-                  )}
-                  {...(item.view
-                    ? {}
-                    : {
-                        activeProps: {
-                          className: "bg-accent font-medium text-accent-foreground",
-                        },
-                      })}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  {!collapsed && item.label}
-                </Link>
-              );
-            })}
+            <div
+              id={section.heading === "Advanced analysis" ? "advanced-navigation" : undefined}
+              hidden={section.heading === "Advanced analysis" && !collapsed && !advancedOpen}
+              className="space-y-1"
+            >
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.label}
+                    aria-label={item.label}
+                    to={item.to}
+                    // A view-less item (Daily log, Settings) leans on the
+                    // router's own active matching; the dashboard trio has to
+                    // compare ?view= itself, since all three share one route.
+                    {...(item.view ? { search: { view: item.view } } : {})}
+                    onClick={onNavigate}
+                    title={collapsed ? item.label : undefined}
+                    className={cn(
+                      "flex min-h-11 items-center gap-3 whitespace-nowrap rounded-lg px-2 py-2 text-sm transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-ring",
+                      "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                      collapsed && "justify-center px-0",
+                      item.view &&
+                        activeView === item.view &&
+                        "bg-accent font-medium text-accent-foreground",
+                    )}
+                    {...(item.view
+                      ? {}
+                      : {
+                          activeProps: {
+                            className: "bg-accent font-medium text-accent-foreground",
+                          },
+                        })}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    {!collapsed && item.label}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         ))}
       </nav>
@@ -193,9 +229,7 @@ export function AppSidebar({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{displayName}</p>
                 {user?.githubUsername && (
-                  <p className="truncate font-mono text-[11px] text-muted-foreground">
-                    @{user.githubUsername}
-                  </p>
+                  <p className="truncate text-sm text-muted-foreground">@{user.githubUsername}</p>
                 )}
               </div>
             )}
@@ -206,7 +240,7 @@ export function AppSidebar({
               onClick={() => {
                 void signOut().then(() => navigate({ to: "/login" }));
               }}
-              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <LogOut className="size-4" />
             </button>
@@ -215,7 +249,7 @@ export function AppSidebar({
       </div>
 
       {!collapsed && (
-        <p className="flex items-center gap-1.5 px-2 pb-1 font-mono text-[11px] text-muted-foreground/70">
+        <p className="flex items-center gap-1.5 px-2 pb-1 text-sm text-muted-foreground">
           <Activity className="size-3" />
           tracking since day one
         </p>

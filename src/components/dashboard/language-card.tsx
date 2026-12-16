@@ -114,9 +114,7 @@ export function LanguageCard() {
             <span className="stat-num shrink-0 text-xs text-muted-foreground">
               {language.days}d
             </span>
-            <span className="stat-num w-14 shrink-0 text-right">
-              {language.hours.toFixed(1)}h
-            </span>
+            <span className="stat-num w-14 shrink-0 text-right">{language.hours.toFixed(1)}h</span>
             <span className="stat-num w-10 shrink-0 text-right text-muted-foreground">
               {Math.round(language.share * 100)}%
             </span>

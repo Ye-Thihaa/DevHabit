@@ -39,7 +39,8 @@ export function AlertBanner() {
           Your burnout risk is high right now ({risk?.score}/100).
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          See the Burnout risk card on the Overview tab for which signals are driving it.
+          See the Burnout risk card in Personal overview under Advanced analysis for the signals
+          behind it.
         </p>
       </div>
       <button

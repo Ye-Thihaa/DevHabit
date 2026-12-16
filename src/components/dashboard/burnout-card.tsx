@@ -70,7 +70,9 @@ export function BurnoutCard() {
         <div className="space-y-5">
           <div className="flex items-baseline gap-3">
             <span className="stat-num text-4xl font-semibold">{risk.score}</span>
-            <span className={`text-sm font-medium ${LEVEL_STYLE[risk.level as keyof typeof LEVEL_STYLE]}`}>
+            <span
+              className={`text-sm font-medium ${LEVEL_STYLE[risk.level as keyof typeof LEVEL_STYLE]}`}
+            >
               {LEVEL_LABEL[risk.level as keyof typeof LEVEL_LABEL]}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -105,7 +107,9 @@ export function BurnoutCard() {
 
             {assessment && (
               <div className="mt-3 rounded-xl border border-border bg-muted/40 p-4">
-                {assessment.headline && <p className="text-sm font-medium">{assessment.headline}</p>}
+                {assessment.headline && (
+                  <p className="text-sm font-medium">{assessment.headline}</p>
+                )}
                 {assessment.reasoning && (
                   <p className="mt-1 text-sm text-muted-foreground">{assessment.reasoning}</p>
                 )}

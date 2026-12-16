@@ -80,7 +80,8 @@ const ACHIEVEMENTS = [
   {
     key: "reviewer",
     label: "Reviewer",
-    description: "Reviewed ten or more pull requests — helping other people's code, not just your own.",
+    description:
+      "Reviewed ten or more pull requests — helping other people's code, not just your own.",
     target: 10,
     current: (s) => s.totalReviews,
   },

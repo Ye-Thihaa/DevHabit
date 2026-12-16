@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/dashboard/card";
 import { api } from "@convex/_generated/api";
+import { ConnectionHealthStatus } from "./connection-health-status";
 
 const RANGES = [
   { days: 90, label: "90 days" },
@@ -24,6 +25,8 @@ export function GithubSyncCard() {
   const syncCommitDetail = useAction(api.github.syncCommitDetail);
 
   const [draft, setDraft] = useState("");
+  const [editingUsername, setEditingUsername] = useState(false);
+  const [savingUsername, setSavingUsername] = useState(false);
   const [range, setRange] = useState<number>(365);
   const [busy, setBusy] = useState<null | "calendar" | "detail">(null);
   const [result, setResult] = useState<string | null>(null);
@@ -36,8 +39,22 @@ export function GithubSyncCard() {
 
   const handleSaveUsername = async () => {
     if (!draft.trim()) return;
-    await setGithubUsername({ githubUsername: draft.trim() });
-    setDraft("");
+    setSavingUsername(true);
+    setError(null);
+    setResult(null);
+    try {
+      await setGithubUsername({ githubUsername: draft.trim() });
+      setDraft("");
+      setEditingUsername(false);
+    } catch (err) {
+      setError(
+        err instanceof ConvexError
+          ? String(err.data)
+          : "Could not save the GitHub username. Try again.",
+      );
+    } finally {
+      setSavingUsername(false);
+    }
   };
 
   const handleBackfill = async () => {
@@ -45,7 +62,7 @@ export function GithubSyncCard() {
     setResult(null);
     setError(null);
     try {
-      const res = await backfillCalendar({ days: range });
+      const res = await backfillCalendar({ days: range, recordLog: false });
       setResult(
         `Wrote ${res.daysWritten} day(s) — ${res.totalCommits} commits across ${res.activeDays} active day(s), ${res.startDate} → ${res.endDate}.`,
       );
@@ -63,6 +80,7 @@ export function GithubSyncCard() {
     setError(null);
     try {
       const res = await syncCommitDetail({
+        recordLog: false,
         startDate: format(detailStart, "yyyy-MM-dd"),
         endDate: format(detailEnd, "yyyy-MM-dd"),
       });
@@ -81,13 +99,16 @@ export function GithubSyncCard() {
 
   return (
     <Card
-      title="GitHub ingestion"
+      title="GitHub sync"
       description="The measured layer. Nothing here is typed in — it all comes from the GitHub API."
       icon={Github}
     >
+      <div className="mb-4">
+        <ConnectionHealthStatus provider="github" busy={busy !== null} showSyncLink={false} />
+      </div>
       {user === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : !user?.githubUsername ? (
+      ) : !user?.githubUsername || editingUsername ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">
             <Label htmlFor="gh-username">GitHub username</Label>
@@ -99,13 +120,45 @@ export function GithubSyncCard() {
               onChange={(e) => setDraft(e.target.value)}
             />
           </div>
-          <Button onClick={handleSaveUsername}>Save</Button>
+          <Button disabled={savingUsername || !draft.trim()} onClick={handleSaveUsername}>
+            {savingUsername && <Loader2 className="size-4 animate-spin" />}Save username
+          </Button>
+          {user?.githubUsername && (
+            <Button
+              disabled={savingUsername}
+              variant="outline"
+              onClick={() => {
+                setEditingUsername(false);
+                setDraft("");
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">Linked GitHub account:</span>
+            <span className="text-muted-foreground">GitHub username:</span>
             <span className="font-mono font-medium">{user.githubUsername}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              className="ml-auto min-h-11"
+              disabled={busy !== null}
+              onClick={() => {
+                setDraft(user.githubUsername);
+                setEditingUsername(true);
+              }}
+            >
+              Edit username
+            </Button>
           </div>
 
           <div className="space-y-3">

@@ -26,12 +26,7 @@ describe("buildDataset coding-hours priority", () => {
         date: TODAY,
         codingHours: 2, // self-reported, should be overridden
         sleepHours: 7,
-        coffeeIntake: 1,
-        aiToolUsageMinutes: 0,
         problemsSolved: 1,
-        taskDifficulty: 2,
-        experienceLevel: 3,
-        programmingScore: 5,
       });
       await ctx.db.insert("wakatimeDaily", {
         userId,
@@ -57,16 +52,16 @@ describe("buildDataset coding-hours priority", () => {
         date: TODAY,
         codingHours: 4,
         sleepHours: 7,
-        coffeeIntake: 1,
-        aiToolUsageMinutes: 0,
         problemsSolved: 1,
-        taskDifficulty: 2,
-        experienceLevel: 3,
-        programmingScore: 5,
       });
       // e.g. a day before WakaTime was installed — the API can't tell that
       // apart from a genuine zero-coding day.
-      await ctx.db.insert("wakatimeDaily", { userId, date: TODAY, codingSeconds: 0, fetchedAt: Date.now() });
+      await ctx.db.insert("wakatimeDaily", {
+        userId,
+        date: TODAY,
+        codingSeconds: 0,
+        fetchedAt: Date.now(),
+      });
     });
 
     const rows = await asUser.query(api.analytics.getDataset, {});
@@ -84,12 +79,7 @@ describe("buildDataset coding-hours priority", () => {
         date: TODAY,
         codingHours: 3,
         sleepHours: 7,
-        coffeeIntake: 1,
-        aiToolUsageMinutes: 0,
         problemsSolved: 1,
-        taskDifficulty: 2,
-        experienceLevel: 3,
-        programmingScore: 5,
       });
     });
 

@@ -55,7 +55,11 @@ export function PredictionCard() {
   const outLabel = fieldLabel(output);
 
   return (
-    <Card title="What if" description="Estimate an outcome from your own past days." icon={TrendingUp}>
+    <Card
+      title="What if"
+      description="Estimate an outcome from your own past days."
+      icon={TrendingUp}
+    >
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
         <div className="space-y-2">
           <Label>Predictor</Label>
@@ -131,8 +135,7 @@ export function PredictionCard() {
 
               {!result.significant && (
                 <p className="mt-3 text-xs text-destructive">
-                  Take this loosely — {fieldLabel(predictor)} hasn't reliably predicted {outLabel}
-                  {" "}
+                  Take this loosely — {fieldLabel(predictor)} hasn't reliably predicted {outLabel}{" "}
                   in your data so far, so this estimate is close to just guessing the average.
                 </p>
               )}

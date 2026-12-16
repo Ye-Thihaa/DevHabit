@@ -53,14 +53,9 @@ const selfReportedArgs = {
   // measured figure anyway.
   codingHours: v.optional(v.number()),
   sleepHours: v.number(),
-  coffeeIntake: v.number(),
-  aiToolUsageMinutes: v.number(),
   // Optional: once LeetCode is connected the form stops collecting this at
   // all (see src/routes/log.tsx), same as codingHours above for WakaTime.
   problemsSolved: v.optional(v.number()),
-  taskDifficulty: v.number(),
-  experienceLevel: v.number(),
-  programmingScore: v.number(),
 };
 
 // Upsert rather than insert-or-error. The old behaviour rejected a second
@@ -102,12 +97,7 @@ export const updateDailyLog = mutation({
     logId: v.id("dailyLogs"),
     codingHours: v.optional(v.number()),
     sleepHours: v.optional(v.number()),
-    coffeeIntake: v.optional(v.number()),
-    aiToolUsageMinutes: v.optional(v.number()),
     problemsSolved: v.optional(v.number()),
-    taskDifficulty: v.optional(v.number()),
-    experienceLevel: v.optional(v.number()),
-    programmingScore: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

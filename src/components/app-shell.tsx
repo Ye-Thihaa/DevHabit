@@ -31,13 +31,28 @@ export function AppShell({ title, description, activeView, actions, children }: 
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    setCollapsed(window.localStorage.getItem(COLLAPSE_KEY) === "1");
+    const media = window.matchMedia("(max-width: 1366px)");
+    const sync = () => {
+      try {
+        const saved = window.localStorage.getItem(COLLAPSE_KEY);
+        setCollapsed(saved === null ? media.matches : saved === "1");
+      } catch {
+        setCollapsed(media.matches);
+      }
+    };
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
   }, []);
 
   const toggleCollapsed = () => {
     setCollapsed((previous) => {
       const next = !previous;
-      window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        // The rail still works when browser storage is unavailable.
+      }
       return next;
     });
   };
@@ -45,11 +60,11 @@ export function AppShell({ title, description, activeView, actions, children }: 
   return (
     <div
       className={cn(
-        "min-h-screen min-w-0 overflow-x-clip lg:grid lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out",
+        "app-shell h-dvh min-h-0 min-w-0 overflow-hidden lg:grid lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out motion-reduce:transition-none",
         collapsed ? "lg:grid-cols-[72px_minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]",
       )}
     >
-      <aside className="sticky top-0 z-20 hidden h-screen min-h-0 overflow-hidden border-r border-border bg-card/40 lg:block">
+      <aside className="z-20 hidden h-full min-h-0 overflow-hidden border-r border-border bg-card/40 lg:block">
         <AppSidebar
           activeView={activeView}
           collapsed={collapsed}
@@ -57,9 +72,9 @@ export function AppShell({ title, description, activeView, actions, children }: 
         />
       </aside>
 
-      <div className="flex min-w-0 flex-col overflow-x-clip">
-        <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
-          <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+        <header className="z-30 shrink-0 border-b border-border bg-background">
+          <div className="app-header-row flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
@@ -74,19 +89,21 @@ export function AppShell({ title, description, activeView, actions, children }: 
 
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg">{title}</h1>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="app-header-actions flex flex-wrap items-center gap-2">
               {actions}
               <ThemeToggle />
             </div>
           </div>
         </header>
 
-        <main className="animate-content-in mx-auto min-w-0 w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          {description && (
-            <p className="mb-6 max-w-3xl text-sm text-muted-foreground">{description}</p>
-          )}
-          {children}
-        </main>
+        <div className="app-content-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+          <main className="app-main mx-auto min-w-0 w-full max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
+            {description && (
+              <p className="mb-6 max-w-3xl text-sm text-muted-foreground">{description}</p>
+            )}
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );

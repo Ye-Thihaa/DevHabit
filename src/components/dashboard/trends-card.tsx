@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/dashboard/card";
 import type { DatasetRow, RollingRow } from "@/lib/analytics-types";
 import { CheckToggle } from "@/components/ui/check-toggle";
@@ -31,10 +32,9 @@ const COLORS = [
 export function TrendsCard({ range }: { range: number }) {
   const [smooth, setSmooth] = useState(true);
   const [selected, setSelected] = useState<FieldKey[]>([
-    "codingHours",
-    "sleepHours",
     "commits",
-    "programmingScore",
+    "pullRequestsOpened",
+    "reviews",
   ]);
 
   const startDate = daysAgoStr(range - 1);
@@ -61,8 +61,8 @@ export function TrendsCard({ range }: { range: number }) {
 
   return (
     <Card
-      title="Trends"
-      description="How each field moves over time, self-reported and measured on the same axis."
+      title="Activity over time"
+      description="Daily contributions across the selected range. Choose other fields to explore."
       icon={ChartSpline}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -74,36 +74,55 @@ export function TrendsCard({ range }: { range: number }) {
         </span>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {FIELDS.map((f) => {
-          const active = selected.includes(f.key);
-          return (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => toggle(f.key)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
-                active
-                  ? "border-primary/40 bg-primary/10 text-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span
-                aria-hidden
+      <ul aria-label="Chart legend" className="mt-4 flex flex-wrap gap-4 text-sm">
+        {selected.map((key, index) => (
+          <li key={key} className="flex items-center gap-2">
+            <span
+              className="size-2 rounded-full"
+              style={{ background: COLORS[index % COLORS.length] }}
+            />
+            {FIELDS.find((field) => field.key === key)?.label}
+          </li>
+        ))}
+      </ul>
+      <details className="mt-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted-foreground">
+          Choose chart fields ({selected.length} selected)
+        </summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {FIELDS.map((f) => {
+            const active = selected.includes(f.key);
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => toggle(f.key)}
+                aria-pressed={active}
                 className={cn(
-                  "size-1.5 rounded-full",
-                  f.source !== "self" ? "bg-chart-2" : "bg-chart-5",
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground",
                 )}
-              />
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    f.source !== "self" ? "bg-chart-2" : "bg-chart-5",
+                  )}
+                />
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </details>
 
-      <div className="mt-6 h-72 w-full">
-        {selected.length === 0 ? (
+      <div className="mt-4 h-72 min-w-0 w-full">
+        {loading ? (
+          <Skeleton className="h-full w-full" aria-label="Loading activity chart" />
+        ) : selected.length === 0 ? (
           <div className="grid h-full place-items-center rounded-xl border border-dashed border-border">
             <p className="text-sm text-muted-foreground">Select at least one field to plot.</p>
           </div>
@@ -121,12 +140,12 @@ export function TrendsCard({ range }: { range: number }) {
               <CartesianGrid stroke="var(--color-border)" vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                tick={{ fontSize: 14, fill: "var(--color-muted-foreground)" }}
                 stroke="var(--color-border)"
                 minTickGap={24}
               />
               <YAxis
-                tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                tick={{ fontSize: 14, fill: "var(--color-muted-foreground)" }}
                 stroke="var(--color-border)"
               />
               <Tooltip
@@ -134,7 +153,7 @@ export function TrendsCard({ range }: { range: number }) {
                   background: "var(--color-popover)",
                   border: "1px solid var(--color-border)",
                   borderRadius: 12,
-                  fontSize: 12,
+                  fontSize: 14,
                   color: "var(--color-popover-foreground)",
                 }}
                 formatter={(value: number | string) =>
@@ -150,6 +169,7 @@ export function TrendsCard({ range }: { range: number }) {
                   stroke={COLORS[i % COLORS.length] ?? COLORS[0]}
                   strokeWidth={2}
                   dot={false}
+                  isAnimationActive={false}
                   connectNulls={false}
                 />
               ))}
@@ -159,8 +179,9 @@ export function TrendsCard({ range }: { range: number }) {
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        Gaps in a line are days with no data for that field — they are not zeros, and the statistics
-        drop them rather than filling them in.
+        Fields retain their own units; use the legend and tooltip for exact values. Gaps are days
+        with no data for that field — they are not zeros, and the statistics drop them rather than
+        filling them in.
       </p>
     </Card>
   );

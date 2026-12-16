@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useConvexAuth } from "@convex-dev/auth/react";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { AlertCircle, CheckCircle2, Loader2, Timer, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, CircleHelp, Loader2, Timer, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
+import { ConnectionsOverview } from "@/components/dashboard/connections-overview";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/settings")({
 
 function maskKey(key: string) {
   if (key.length <= 4) return "•".repeat(key.length);
-  return `${"•".repeat(Math.max(0, key.length - 4))}${key.slice(-4)}`;
+  return `•••• ${key.slice(-4)}`;
 }
 
 function SettingsPage() {
@@ -100,8 +101,13 @@ function SettingsPage() {
 
   return (
     <AppShell title="Settings" description="Manage the connections that feed your dashboard.">
-      <div className="max-w-2xl">
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-7">
+      <div className="max-w-4xl">
+        <ConnectionsOverview />
+        <section
+          id="wakatime-settings"
+          tabIndex={-1}
+          className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-7"
+        >
           <div className="flex items-start gap-3">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
               <Timer className="size-4" />
@@ -133,7 +139,7 @@ function SettingsPage() {
                 </div>
                 <Button disabled={busy} onClick={handleSave}>
                   {busy && <Loader2 className="size-4 animate-spin" />}
-                  Connect
+                  Save token
                 </Button>
               </div>
             ) : editing ? (
@@ -169,8 +175,8 @@ function SettingsPage() {
             ) : (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-                  <CheckCircle2 className="size-4 shrink-0 text-success" />
-                  <span className="text-muted-foreground">OAuth connected —</span>
+                  <CircleHelp className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="text-muted-foreground">OAuth token saved —</span>
                   <span className="font-mono text-xs">
                     {user?.wakatimeApiKey ? maskKey(user.wakatimeApiKey) : ""}
                   </span>
@@ -250,7 +256,8 @@ function SettingsPage() {
             >
               wakatime.com/oauth
             </a>
-            .
+            . Your editor or Codex plugin uses a separate API key; saving this token does not verify
+            plugin tracking.
           </p>
         </section>
 

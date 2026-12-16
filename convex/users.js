@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { configureConnection } from "./lib/connectionHealth";
 
 // The signed-in user's own profile, or null if not signed in. githubUsername
 // is normally populated automatically on first GitHub sign-in (see
@@ -25,7 +26,7 @@ export const setGithubUsername = mutation({
     if (!trimmed) {
       throw new ConvexError("GitHub username cannot be empty");
     }
-    await ctx.db.patch(userId, { githubUsername: trimmed });
+    await configureConnection(ctx, userId, "github", { githubUsername: trimmed });
   },
 });
 
@@ -40,7 +41,7 @@ export const setWakatimeApiKey = mutation({
     if (!trimmed) {
       throw new ConvexError("WakaTime OAuth access token cannot be empty");
     }
-    await ctx.db.patch(userId, { wakatimeApiKey: trimmed });
+    await configureConnection(ctx, userId, "wakatime", { wakatimeApiKey: trimmed });
   },
 });
 
@@ -51,7 +52,7 @@ export const clearWakatimeApiKey = mutation({
     if (!userId) {
       throw new ConvexError("Not signed in");
     }
-    await ctx.db.patch(userId, { wakatimeApiKey: undefined });
+    await configureConnection(ctx, userId, "wakatime", { wakatimeApiKey: undefined });
   },
 });
 
@@ -69,7 +70,7 @@ export const setLeetcodeUsername = mutation({
     if (!trimmed) {
       throw new ConvexError("LeetCode username cannot be empty");
     }
-    await ctx.db.patch(userId, { leetcodeUsername: trimmed });
+    await configureConnection(ctx, userId, "leetcode", { leetcodeUsername: trimmed });
   },
 });
 
@@ -80,7 +81,7 @@ export const clearLeetcodeUsername = mutation({
     if (!userId) {
       throw new ConvexError("Not signed in");
     }
-    await ctx.db.patch(userId, { leetcodeUsername: undefined });
+    await configureConnection(ctx, userId, "leetcode", { leetcodeUsername: undefined });
   },
 });
 

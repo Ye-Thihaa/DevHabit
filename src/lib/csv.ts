@@ -33,7 +33,7 @@ export function toCsv<T extends Record<string, unknown>>(
 export function downloadCsv(filename: string, csv: string) {
   // The BOM is what makes Excel read the file as UTF-8 rather than the local
   // codepage, which otherwise mangles any non-ASCII text.
-  const blob = new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

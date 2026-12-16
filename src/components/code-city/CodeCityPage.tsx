@@ -36,6 +36,9 @@ import {
   Play,
   Pause,
   Copy,
+  Maximize,
+  Minimize,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -58,6 +61,8 @@ import { CitizenCard, CitizenPicker } from "./CitizenCard";
 import { createCitizenDefinitions, effectiveTownCount } from "./citizenBehaviors";
 import type { CitizenInfo, VisitorCitizen } from "./citizenBehaviors";
 import { initialReplayState, replayIsPlaying, replayReducer } from "./replay";
+import { useCityFullscreen } from "./useCityFullscreen";
+import "./fullscreen.css";
 
 const CityScene = lazy(() => import("@/components/code-city/CityScene"));
 
@@ -74,6 +79,8 @@ function useReducedMotion() {
 }
 
 export function CodeCityPage() {
+  const { workspaceRef, isFullscreen, toggleFullscreen, exitFullscreen } = useCityFullscreen();
+  const [fullscreenOptionsOpen, setFullscreenOptionsOpen] = useState(false);
   const { view, patch, setWeek: setWeekIndex } = useSavedViews();
   const data = useMemo(() => generateMockCodeCityData(), []);
   const moduleIds = useMemo(
@@ -445,164 +452,232 @@ export function CodeCityPage() {
     <AppShell
       title="Code City"
       description="A module-level view of engineering activity: taller buildings mean more change, and warmer colors surface risk. No individual developer ranking."
+      actions={
+        <Button
+          variant="outline"
+          className="min-h-11"
+          onClick={() => {
+            setFullscreenOptionsOpen(false);
+            void toggleFullscreen();
+          }}
+          aria-label="Enter Code City fullscreen"
+        >
+          <Maximize />
+          Fullscreen
+        </Button>
+      }
     >
-      <div className="space-y-5">
-        <section aria-label="Team explorer controls" className="flex flex-wrap items-center gap-3">
-          <div
-            role="group"
-            aria-label="Team view"
-            className="flex rounded-lg border border-border p-1"
-          >
-            {(["city", "galaxy", "split"] as const).map((view) => (
-              <button
-                key={view}
-                type="button"
-                aria-pressed={mode === view}
-                onClick={() => setMode(view)}
-                className={`min-h-11 rounded-md px-4 text-sm font-semibold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${mode === view ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
-              >
-                {view === "split" ? "Both worlds" : view}
-              </button>
-            ))}
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={kidLabels}
-              onChange={(event) => setKidLabels(event.target.checked)}
-            />
-            Kid-friendly labels
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={showMode}
-              onChange={(event) => setShowMode(event.target.checked)}
-            />
-            Show mode
-          </label>
-          <button
-            type="button"
-            disabled
-            title="Sound effects are not installed. The experience is silent."
-            className="inline-flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground"
-          >
-            <VolumeX size={16} />
-            Sound off
-          </button>
-          <span className="rounded-md bg-amber-400/10 px-3 py-2 text-sm font-semibold text-amber-700 dark:text-amber-200">
-            Demo data
-          </span>
-          {!team.loading && team.source === "local" && (
-            <span className="text-xs text-muted-foreground">Using local team data</span>
-          )}
-          <CommandPalette
-            modules={modules}
-            kidLabels={kidLabels}
-            onModule={(id) => {
-              const building = buildings.find((item) => item.id === id);
-              if (building) inspectBuilding(building);
-            }}
-            onView={setMode}
-            onChallenge={startChallenge}
-            onFeed={() => feed.setMode(feed.mode === "paused" ? "demo" : "paused")}
-            onReset={resetView}
-          />
+      <div
+        ref={workspaceRef}
+        className={`city-workspace space-y-5${isFullscreen ? " is-fullscreen" : ""}`}
+        aria-label="Code City workspace"
+        role="region"
+      >
+        <div className="city-presentation-bar" hidden={!isFullscreen}>
+          <h2>Code City</h2>
           <Button
             variant="outline"
             className="min-h-11"
-            onClick={() => {
-              void navigator.clipboard.writeText(window.location.href).then(
-                () => toast.success("View link copied"),
-                () => toast.error("Copy the address from your browser to share this view."),
-              );
-            }}
+            aria-expanded={fullscreenOptionsOpen}
+            aria-controls="city-options"
+            onClick={() => setFullscreenOptionsOpen((open) => !open)}
           >
-            <Copy />
-            Share view
+            <SlidersHorizontal />
+            Controls & team
           </Button>
-        </section>
-        <ShowModeTour
-          enabled={showMode && !issueBuilding}
-          reducedMotion={reducedMotion}
-          logins={logins}
-          onMode={setMode}
-          onMember={selectMember}
-          onPlaying={setTourPlaying}
-          onTouring={setTouring}
-          onCitizenRide={tourCitizenRide}
-        />
-        <WhatIfPanel
-          enabled={simulation.enabled}
-          paused={touring}
-          kidLabels={kidLabels}
-          params={simulation.params}
-          onEnabled={simulation.setEnabled}
-          onChange={simulation.setParams}
-          onReset={simulation.reset}
-        />
-        {simulation.enabled && (
-          <ComparisonStrip
-            before={baseState.modules}
-            after={simulation.predictions}
-            kidLabels={kidLabels}
-          />
-        )}
-        <ChallengesMenu
-          kidLabels={kidLabels}
-          completed={challenge.completed}
-          onStart={startChallenge}
-          onReset={challenge.reset}
-        />
-        {challenge.active && challenge.result && (
-          <ChallengeHUD
-            key={challenge.active.id}
-            challenge={challenge.active}
-            progress={challenge.result.progress}
-            value={challenge.result.value}
-            won={challenge.won}
-            kidLabels={kidLabels}
-            onNext={challenge.next}
-          />
-        )}
-        <details className="text-sm">
-          <summary className="min-h-11 cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">
-            Scene settings · metrics, date range, speed & detail
-          </summary>
-          {team.notice && <p className="mb-3 text-xs text-muted-foreground">{team.notice}</p>}
-          <Controls
-            colorMetric={colorMetric}
-            heightMetric={heightMetric}
-            isPlaying={isPlaying}
-            lowDetail={lowDetail}
-            rangeWeeks={rangeWeeks}
-            speed={speed}
-            onColorMetricChange={setColorMetric}
-            onHeightMetricChange={setHeightMetric}
-            onLowDetailChange={setLowDetail}
-            onPlayPause={toggleReplay}
-            onRangeWeeksChange={handleRangeChange}
-            onResetCamera={resetView}
-            onSpeedChange={setSpeed}
-            citizensEnabled={citizensEnabled}
-            citizenCount={citizenCount}
-            followTour={followTour}
-            onCitizensEnabled={setCitizensEnabled}
-            onCitizenCount={setCitizenCount}
-            onFollowTour={setFollowTour}
-          />
-        </details>
-        <TeamRoster
-          members={team.members}
-          selectedLogin={selectedLogin}
-          loading={team.loading}
-          onSelect={selectMember}
-        />
+          <Button
+            variant="outline"
+            className="min-h-11"
+            data-exit-fullscreen
+            aria-label="Exit Code City fullscreen"
+            onClick={() => void exitFullscreen()}
+          >
+            <Minimize />
+            Exit fullscreen
+          </Button>
+        </div>
         <div
-          className={`grid min-w-0 gap-4 ${selectedMember || selected ? "xl:grid-cols-[minmax(0,1fr)_320px]" : ""}`}
+          id="city-options"
+          className="city-options space-y-5"
+          hidden={isFullscreen && !fullscreenOptionsOpen}
         >
-          <section className="min-w-0 space-y-3" aria-label="3D Code City visualization">
+          <section
+            aria-label="Team explorer controls"
+            className="flex flex-wrap items-center gap-3"
+          >
+            <div
+              role="group"
+              aria-label="Team view"
+              className="flex rounded-lg border border-border p-1"
+            >
+              {(["city", "galaxy", "split"] as const).map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={mode === view}
+                  onClick={() => setMode(view)}
+                  className={`min-h-11 rounded-md px-4 text-sm font-semibold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${mode === view ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+                >
+                  {view === "split" ? "Both worlds" : view}
+                </button>
+              ))}
+            </div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={kidLabels}
+                onChange={(event) => setKidLabels(event.target.checked)}
+              />
+              Kid-friendly labels
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={showMode}
+                onChange={(event) => setShowMode(event.target.checked)}
+              />
+              Show mode
+            </label>
+            <button
+              type="button"
+              disabled
+              title="Sound effects are not installed. The experience is silent."
+              className="inline-flex min-h-11 items-center gap-2 px-2 text-sm text-muted-foreground"
+            >
+              <VolumeX size={16} />
+              Sound off
+            </button>
+            <span className="rounded-md bg-amber-400/10 px-3 py-2 text-sm font-semibold text-amber-700 dark:text-amber-200">
+              Demo data
+            </span>
+            {!team.loading && team.source === "local" && (
+              <span className="text-xs text-muted-foreground">Using local team data</span>
+            )}
+            <CommandPalette
+              modules={modules}
+              kidLabels={kidLabels}
+              onModule={(id) => {
+                const building = buildings.find((item) => item.id === id);
+                if (building) inspectBuilding(building);
+              }}
+              onView={setMode}
+              onChallenge={startChallenge}
+              onFeed={() => feed.setMode(feed.mode === "paused" ? "demo" : "paused")}
+              onReset={resetView}
+            />
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => {
+                void navigator.clipboard.writeText(window.location.href).then(
+                  () => toast.success("View link copied"),
+                  () => toast.error("Copy the address from your browser to share this view."),
+                );
+              }}
+            >
+              <Copy />
+              Share view
+            </Button>
+          </section>
+          <ShowModeTour
+            enabled={showMode && !issueBuilding}
+            reducedMotion={reducedMotion}
+            logins={logins}
+            onMode={setMode}
+            onMember={selectMember}
+            onPlaying={setTourPlaying}
+            onTouring={setTouring}
+            onCitizenRide={tourCitizenRide}
+          />
+          <WhatIfPanel
+            enabled={simulation.enabled}
+            paused={touring}
+            kidLabels={kidLabels}
+            params={simulation.params}
+            onEnabled={simulation.setEnabled}
+            onChange={simulation.setParams}
+            onReset={simulation.reset}
+          />
+          {simulation.enabled && (
+            <ComparisonStrip
+              before={baseState.modules}
+              after={simulation.predictions}
+              kidLabels={kidLabels}
+            />
+          )}
+          <ChallengesMenu
+            kidLabels={kidLabels}
+            completed={challenge.completed}
+            onStart={startChallenge}
+            onReset={challenge.reset}
+          />
+          {challenge.active && challenge.result && (
+            <ChallengeHUD
+              key={challenge.active.id}
+              challenge={challenge.active}
+              progress={challenge.result.progress}
+              value={challenge.result.value}
+              won={challenge.won}
+              kidLabels={kidLabels}
+              onNext={challenge.next}
+            />
+          )}
+          <details className="text-sm">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">
+              Scene settings · metrics, date range, speed & detail
+            </summary>
+            {team.notice && <p className="mb-3 text-xs text-muted-foreground">{team.notice}</p>}
+            <Controls
+              colorMetric={colorMetric}
+              heightMetric={heightMetric}
+              isPlaying={isPlaying}
+              lowDetail={lowDetail}
+              rangeWeeks={rangeWeeks}
+              speed={speed}
+              onColorMetricChange={setColorMetric}
+              onHeightMetricChange={setHeightMetric}
+              onLowDetailChange={setLowDetail}
+              onPlayPause={toggleReplay}
+              onRangeWeeksChange={handleRangeChange}
+              onResetCamera={resetView}
+              onSpeedChange={setSpeed}
+              citizensEnabled={citizensEnabled}
+              citizenCount={citizenCount}
+              followTour={followTour}
+              onCitizensEnabled={setCitizensEnabled}
+              onCitizenCount={setCitizenCount}
+              onFollowTour={setFollowTour}
+            />
+          </details>
+          <TeamRoster
+            members={team.members}
+            selectedLogin={selectedLogin}
+            loading={team.loading}
+            onSelect={selectMember}
+          />
+        </div>
+        <div
+          className={`city-main grid min-w-0 gap-4 ${selectedMember || selected ? "xl:grid-cols-[minmax(0,1fr)_320px]" : ""}`}
+        >
+          <section
+            className="city-scene-column min-w-0 space-y-3"
+            aria-label="3D Code City visualization"
+          >
             <div className="flex flex-wrap items-center gap-2" aria-label="Scene controls">
+              <Button
+                variant="outline"
+                className={isFullscreen ? "hidden" : "h-11"}
+                aria-label={
+                  isFullscreen ? "Exit Code City fullscreen" : "Enter Code City fullscreen"
+                }
+                onClick={() => {
+                  setFullscreenOptionsOpen(false);
+                  void toggleFullscreen();
+                }}
+              >
+                {isFullscreen ? <Minimize /> : <Maximize />}
+                {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              </Button>
               <Button variant="secondary" className="h-11" onClick={toggleReplay}>
                 {isPlaying ? <Pause /> : <Play />}
                 {isPlaying ? "Pause replay" : "Replay activity"}
@@ -683,7 +758,7 @@ export function CodeCityPage() {
               </select>
             </div>
             <CitizenCard citizen={citizenDetails} onRelease={releaseCitizen} />
-            <div className="relative h-[520px] overflow-hidden rounded-xl border border-border bg-[#090d16] shadow-card sm:h-[620px]">
+            <div className="city-viewport relative h-[520px] overflow-hidden rounded-xl border border-border bg-[#090d16] shadow-card sm:h-[620px]">
               <Suspense
                 fallback={
                   <div className="grid h-full place-items-center text-sm text-muted-foreground">
@@ -761,11 +836,11 @@ export function CodeCityPage() {
                 </span>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="city-scene-help text-xs text-muted-foreground">
               Drag to orbit · Scroll or pinch to zoom · Click a building or robot to explore. Use
               the module picker for keyboard access.
             </p>
-            <label className="block text-sm">
+            <label className="city-replay block text-sm">
               Replay week · {data.weeks[absoluteWeek]}
               <input
                 aria-label="Replay week"
@@ -777,36 +852,39 @@ export function CodeCityPage() {
                 className="mt-2 h-11 w-full accent-primary"
               />
             </label>
-            <CitizenPicker
-              definitions={citizenDefinitions}
-              selectedId={citizenFollowId}
-              enabled={citizensEnabled}
-              onEnable={setCitizensEnabled}
-              onPick={pickCitizen}
-              onRide={requestCitizenRide}
-              visitorsCount={visitors.length}
-              onAdd={(visitor) =>
-                setVisitors((current) => (current.length < 10 ? [...current, visitor] : current))
-              }
-            />
-            {citizensEnabled && (
-              <p className="text-xs text-muted-foreground">
-                {townCount} neighbors ·{" "}
-                {citizenDefinitions.filter((citizen) => citizen.kind === "team").length} real team
-                members · {visitors.length} session visitors
-                {lowDetail ? " · Low detail: eight neighbors, no name tags" : ""}
-                {reducedMotion ? " · Reduced motion: citizens stand still" : ""}
-              </p>
-            )}
-            {selectedLogin && (
-              <Button variant="outline" className="h-11" onClick={resetView}>
-                <Users />
-                Show the whole team
-              </Button>
-            )}
+            <details className="city-citizen-options" open={!isFullscreen}>
+              <summary className="city-collapse-label">Citizens & visitors</summary>
+              <CitizenPicker
+                definitions={citizenDefinitions}
+                selectedId={citizenFollowId}
+                enabled={citizensEnabled}
+                onEnable={setCitizensEnabled}
+                onPick={pickCitizen}
+                onRide={requestCitizenRide}
+                visitorsCount={visitors.length}
+                onAdd={(visitor) =>
+                  setVisitors((current) => (current.length < 10 ? [...current, visitor] : current))
+                }
+              />
+              {citizensEnabled && (
+                <p className="text-xs text-muted-foreground">
+                  {townCount} neighbors ·{" "}
+                  {citizenDefinitions.filter((citizen) => citizen.kind === "team").length} real team
+                  members · {visitors.length} session visitors
+                  {lowDetail ? " · Low detail: eight neighbors, no name tags" : ""}
+                  {reducedMotion ? " · Reduced motion: citizens stand still" : ""}
+                </p>
+              )}
+              {selectedLogin && (
+                <Button variant="outline" className="h-11" onClick={resetView}>
+                  <Users />
+                  Show the whole team
+                </Button>
+              )}
+            </details>
           </section>
           {(selectedMember || selected) && (
-            <div className="min-w-0 space-y-4">
+            <div className="city-inspector min-w-0 space-y-4">
               {selectedMember && (
                 <MemberPanel
                   member={selectedMember}
@@ -834,13 +912,16 @@ export function CodeCityPage() {
             </div>
           )}
         </div>
-        <EventFeed
-          events={feed.events}
-          mode={feed.mode}
-          status={feed.status}
-          onMode={feed.setMode}
-          kidLabels={kidLabels}
-        />
+        <details className="city-activity-options" open={!isFullscreen}>
+          <summary className="city-collapse-label">Activity feed</summary>
+          <EventFeed
+            events={feed.events}
+            mode={feed.mode}
+            status={feed.status}
+            onMode={feed.setMode}
+            kidLabels={kidLabels}
+          />
+        </details>
         <CreateIssueDialog
           building={issueBuilding}
           members={team.members}

@@ -29,15 +29,7 @@ function fmt(n: number, decimals = 1) {
   return n.toFixed(decimals);
 }
 
-function MetricRow({
-  label,
-  unit,
-  report,
-}: {
-  label: string;
-  unit: string;
-  report: MetricReport;
-}) {
+function MetricRow({ label, unit, report }: { label: string; unit: string; report: MetricReport }) {
   if (!report.available) {
     return (
       <div className="rounded-xl border border-dashed border-border p-3">
@@ -52,13 +44,16 @@ function MetricRow({
   }
 
   const magnitude = Math.abs(report.biasPercent ?? 0);
-  const direction = report.meanBias > 0 ? "overestimate" : report.meanBias < 0 ? "underestimate" : null;
+  const direction =
+    report.meanBias > 0 ? "overestimate" : report.meanBias < 0 ? "underestimate" : null;
 
   return (
     <div className="rounded-xl border border-border bg-muted/30 p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="text-sm font-medium">{label}</p>
-        <p className="stat-num text-xs text-muted-foreground">{report.sampleSize} overlapping days</p>
+        <p className="stat-num text-xs text-muted-foreground">
+          {report.sampleSize} overlapping days
+        </p>
       </div>
 
       <p className="mt-2 text-sm">
@@ -107,8 +102,8 @@ function MetricRow({
         <p className="mt-2 text-xs text-muted-foreground">
           {report.correlationSignificant ? (
             <>
-              Even with that bias, your reports move with reality — busier measured days reliably get
-              a higher self-report too (r = {report.correlation.toFixed(2)}).
+              Even with that bias, your reports move with reality — busier measured days reliably
+              get a higher self-report too (r = {report.correlation.toFixed(2)}).
             </>
           ) : (
             "Not enough of a pattern yet to say whether your reports track the measured days consistently."

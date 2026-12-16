@@ -21,11 +21,6 @@ async function addLog(t, userId, date, fields = {}) {
       userId,
       date,
       sleepHours: 7,
-      coffeeIntake: 1,
-      aiToolUsageMinutes: 0,
-      taskDifficulty: 2,
-      experienceLevel: 3,
-      programmingScore: 5,
       ...fields,
     });
   });

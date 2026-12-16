@@ -6,7 +6,9 @@ import { ConvexError } from "convex/values";
 import { Card } from "@/components/dashboard/card";
 import type { DataQuality } from "@/lib/analytics-types";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { FlaggedValues } from "./flagged-values";
+import { Skeleton } from "@/components/ui/skeleton";
+import { daysAgoStr } from "@/lib/dates";
 import { api } from "@convex/_generated/api";
 
 // The data-management half of the project: coverage, provenance, gaps and
@@ -17,8 +19,11 @@ function pct(value: number, total: number) {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-export function DataQualityCard() {
-  const quality: DataQuality | null | undefined = useQuery(api.analytics.getDataQuality, {});
+export function DataQualityCard({ range }: { range: number }) {
+  const quality: DataQuality | null | undefined = useQuery(api.analytics.getDataQuality, {
+    startDate: daysAgoStr(range - 1),
+    endDate: daysAgoStr(0),
+  });
   // Seeding is off on production deployments (see convex/seed.js). Both
   // controls come out entirely rather than rendering disabled — a greyed
   // button on a live app invites "why can't I click this".
@@ -42,7 +47,7 @@ export function DataQualityCard() {
           `Generated ${res.written} seeded day(s) (${res.startDate} → ${res.endDate}), skipped ${res.skippedReal} real entry(ies).`,
         );
       } else if (kind === "complete") {
-        const res = await generateCompleteDemo({ days: 90, seed: 42 });
+        const res = await generateCompleteDemo({ days: 90, seed: 42, recordLog: false });
         setMessage(
           `Generated the complete demo (${res.dailyLogs.written} daily logs, ${res.wakatime.written} WakaTime days, ${res.repos.written} repos, and ${res.team.created ? "a demo team" : "the existing demo team"}).`,
         );
@@ -64,7 +69,7 @@ export function DataQualityCard() {
       icon={DatabaseZap}
     >
       {quality === undefined ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton className="h-48 w-full" aria-label="Loading data quality" />
       ) : quality === null || quality.totalDays === 0 ? (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
@@ -109,7 +114,7 @@ export function DataQualityCard() {
                 />
               ))}
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-xs sm:grid-cols-4">
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
               <Stat
                 label="Both layers"
                 value={`${quality.coverage.both} (${pct(quality.coverage.both, quality.calendarDays)})`}
@@ -144,8 +149,8 @@ export function DataQualityCard() {
             <div className="rounded-lg border border-chart-5/40 bg-chart-5/10 p-3">
               <p className="text-sm">
                 <strong className="font-medium">{quality.seededDays} day(s) are seed data.</strong>{" "}
-                These are generated, not observed. Every chart can exclude them, and the AI summary
-                is told which rows they are.
+                These are generated, not observed. Deeper analysis lets you exclude them from
+                averages and correlations.
               </p>
               {/* The count still shows when seeding is disabled — knowing some
                   rows are generated matters more than being able to act on it
@@ -176,7 +181,7 @@ export function DataQualityCard() {
                 <code className="font-mono">node_modules</code>, build output, minified bundles and
                 binary assets are excluded before any line count is used.
               </p>
-              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-xs sm:grid-cols-4">
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
                 <Stat
                   label="Lines counted"
                   value={quality.lineFiltering.additions.toLocaleString()}
@@ -215,7 +220,7 @@ export function DataQualityCard() {
                     "0",
                   )}:${String(Math.abs(quality.timezoneOffsetMinutes) % 60).padStart(2, "0")}, your local time.`}
             </p>
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-xs sm:grid-cols-3">
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
               <Stat
                 label="Calendar-level GitHub days"
                 value={String(quality.githubDetail.calendar)}
@@ -232,78 +237,10 @@ export function DataQualityCard() {
             )}
           </div>
 
-          <div>
-            <h3 className="text-sm font-medium">Field completeness</h3>
-            <div className="mt-2 space-y-1">
-              {quality.fieldCompleteness.map((field) => (
-                <div key={field.key} className="flex items-center gap-3">
-                  <span className="flex w-40 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "size-1.5 rounded-full",
-                        field.source !== "self" ? "bg-chart-2" : "bg-chart-5",
-                      )}
-                    />
-                    {field.label}
-                  </span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${field.completeness * 100}%` }}
-                    />
-                  </div>
-                  <span className="stat-num w-12 shrink-0 text-right text-xs text-muted-foreground">
-                    {Math.round(field.completeness * 100)}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <FlaggedValues values={quality.outliers} />
 
-          {quality.outliers.length > 0 && (
-            <div>
-              <h3 className="text-sm font-medium">Flagged values ({quality.outliers.length})</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Outside the plausible range for that field. They are kept, not deleted — a genuine
-                16-hour day is real data, and dropping it would be the bigger error.
-              </p>
-              <ul className="mt-2 space-y-1 font-mono text-xs">
-                {quality.outliers.slice(0, 8).map((o, i) => (
-                  <li key={`${o.date}-${o.key}-${i}`} className="text-muted-foreground">
-                    <span className="text-foreground">{o.date}</span> · {o.label} = {o.value} (
-                    {o.reason}, bound {o.bound})
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {quality.syncRuns.length > 0 && (
-            <div>
-              <h3 className="text-sm font-medium">Ingestion log</h3>
-              <ul className="mt-2 space-y-1 font-mono text-xs">
-                {quality.syncRuns.map((run, i) => (
-                  <li
-                    key={`${run.ranAt}-${i}`}
-                    className={cn(
-                      run.status === "error" ? "text-destructive" : "text-muted-foreground",
-                    )}
-                  >
-                    <span className="text-foreground">
-                      {new Date(run.ranAt).toISOString().slice(0, 16).replace("T", " ")}
-                    </span>{" "}
-                    · {run.kind} · {run.startDate}→{run.endDate} · {run.daysWritten} day(s) ·{" "}
-                    {run.status}
-                    {run.message ? ` — ${run.message}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-            {seedingEnabled && (
+          {seedingEnabled && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
               <Button
                 variant="outline"
                 size="sm"
@@ -313,21 +250,28 @@ export function DataQualityCard() {
                 {busy === "complete" && <Loader2 className="size-4 animate-spin" />}
                 Generate complete demo (90d)
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy !== null}
-              onClick={() => run("seed")}
-            >
-              {busy === "seed" && <Loader2 className="size-4 animate-spin" />}
-              Generate seed data (90d)
-            </Button>
-          </div>
-
-          {message && <p className="font-mono text-xs text-success">{message}</p>}
-          {error && <p className="font-mono text-xs text-destructive">{error}</p>}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => run("seed")}
+              >
+                {busy === "seed" && <Loader2 className="size-4 animate-spin" />}
+                Generate seed data (90d)
+              </Button>
+            </div>
+          )}
         </div>
+      )}
+      {message && (
+        <p role="status" className="mt-4 text-sm text-success">
+          {message}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          {error}
+        </p>
       )}
     </Card>
   );
