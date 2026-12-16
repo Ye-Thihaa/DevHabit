@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { Clock4 } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "convex/react";
@@ -85,7 +86,7 @@ export function LagCard() {
       </div>
 
       {result === undefined ? (
-        <p className="mt-5 text-sm text-muted-foreground">Loading…</p>
+        <Skeleton className="my-4 h-40 w-full" aria-label="Loading analysis" />
       ) : (
         <>
           <p className="mt-5 text-sm">{summarize(result, predictor, outcome)}</p>
@@ -114,7 +115,11 @@ export function LagCard() {
                     />
                   </div>
                   <span className="stat-num w-32 shrink-0 text-right text-xs text-muted-foreground">
-                    {lag.r === null ? "not enough data" : lag.significant ? "clear pattern" : "weak"}
+                    {lag.r === null
+                      ? "not enough data"
+                      : lag.significant
+                        ? "clear pattern"
+                        : "weak"}
                   </span>
                 </div>
               );
@@ -126,7 +131,9 @@ export function LagCard() {
               {result.lags.map((lag) => (
                 <p key={lag.lag} className="font-mono text-xs text-muted-foreground">
                   {lag.lag === 0 ? "same day" : `+${lag.lag} day(s)`}:{" "}
-                  {lag.r === null ? `n = ${lag.n}, too few` : `r = ${lag.r.toFixed(2)} (n = ${lag.n})`}
+                  {lag.r === null
+                    ? `n = ${lag.n}, too few`
+                    : `r = ${lag.r.toFixed(2)} (n = ${lag.n})`}
                 </p>
               ))}
             </div>
@@ -134,8 +141,8 @@ export function LagCard() {
               <p>
                 Solid bars are significant at p &lt; 0.05; faded bars are not. Because{" "}
                 {result.testsRun} lags are tested at once, the honest threshold after correcting for
-                multiple comparisons is p &lt; {result.bonferroniAlpha.toFixed(3)} — a single starred
-                lag among several is weak evidence on its own.
+                multiple comparisons is p &lt; {result.bonferroniAlpha.toFixed(3)} — a single
+                starred lag among several is weak evidence on its own.
               </p>
               <p className="mt-2">
                 A lag that lines up is still not causation: both sides can follow the same weekly

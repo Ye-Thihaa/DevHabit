@@ -6,6 +6,7 @@ import { shiftDateString } from "./lib/stats.js";
 import { buildDataset } from "./analytics.js";
 import { computeBurnoutRisk } from "./burnout.js";
 import { sendEmail } from "./lib/email.js";
+import { normalizeGithubRepo } from "./lib/githubRepo";
 
 // The collaboration overlay. A team is a view *on top of* existing per-user
 // data — nothing here changes how dailyLogs/githubDaily/wakatimeDaily are
@@ -113,6 +114,13 @@ export const deleteTeam = mutation({
       await ctx.db.delete(member._id);
     }
 
+    // Shared check-ins belong to this team overlay, not to private habit data.
+    for await (const checkIn of ctx.db
+      .query("teamCheckIns")
+      .withIndex("by_team_and_user", (q) => q.eq("teamId", teamId))) {
+      await ctx.db.delete(checkIn._id);
+    }
+
     await ctx.db.delete(teamId);
     return { deletedMembers: members.length };
   },
@@ -131,14 +139,18 @@ export const getMyTeams = query({
       .collect();
 
     const teams = await Promise.all(memberships.map((m) => ctx.db.get(m.teamId)));
-    return teams
-      .filter((t) => t !== null)
-      .map((team, i) => ({
-        teamId: team._id,
-        name: team.name,
-        role: memberships[i].role,
-        githubRepoFullName: team.githubRepoFullName ?? null,
-      }));
+    return teams.flatMap((team, i) =>
+      team
+        ? [
+            {
+              teamId: team._id,
+              name: team.name,
+              role: memberships[i].role,
+              githubRepoFullName: team.githubRepoFullName ?? null,
+            },
+          ]
+        : [],
+    );
   },
 });
 
@@ -155,7 +167,11 @@ export const getTeamRoster = query({
       .collect();
 
     return members.map((m) => ({
+      memberId: m._id,
       email: m.email,
+      githubLogin: m.githubLogin ?? null,
+      githubAvatarUrl: m.githubAvatarUrl ?? null,
+      source: m.githubManaged ? "github" : "manual",
       role: m.role,
       status: m.status,
       invitedAt: m.invitedAt,
@@ -244,6 +260,20 @@ export const acceptInvite = mutation({
       throw new ConvexError("This invite is invalid or has already been used");
     }
 
+    // An automatic GitHub import may already have linked this account.
+    // Accepting an older manual invitation must not create two memberships.
+    const roster = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_team", (q) => q.eq("teamId", member.teamId))
+      .take(101);
+    const existing = roster.find((row) => row.userId === userId && row.status === "active");
+    if (existing) {
+      if (existing.githubManaged)
+        await ctx.db.patch(existing._id, { githubManaged: undefined, githubSourceRepo: undefined });
+      await ctx.db.delete(member._id);
+      return { teamId: member.teamId };
+    }
+
     await ctx.db.patch(member._id, {
       userId,
       status: "active",
@@ -276,23 +306,32 @@ export const getTeamById = internalQuery({
 
 export const linkGithubRepo = action({
   args: { teamId: v.id("teams"), ownerRepo: v.string() },
+  returns: v.object({ fullName: v.string() }),
   handler: async (ctx, { teamId, ownerRepo }) => {
     await ctx.runQuery(internal.teams.assertIsPm, { teamId });
+    const fullName = normalizeGithubRepo(ownerRepo);
+    if (!fullName)
+      throw new ConvexError(
+        "Enter owner/repo or a GitHub repository URL, for example Ye-Thihaa/DevHabit or https://github.com/Ye-Thihaa/DevHabit.git.",
+      );
     const token = requireGithubToken();
 
-    const trimmed = ownerRepo.trim();
-    const response = await fetch(`https://api.github.com/repos/${trimmed}`, {
+    const response = await fetch(`https://api.github.com/repos/${fullName}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
     });
     if (!response.ok) {
+      if (response.status === 401)
+        throw new ConvexError(
+          "GitHub rejected this deployment's GITHUB_TOKEN (HTTP 401). Replace the invalid or expired token in Convex, then try again.",
+        );
       throw new ConvexError(
-        `Could not find or access "${trimmed}" on GitHub (HTTP ${response.status}). ` +
+        `Could not find or access "${fullName}" on GitHub (HTTP ${response.status}). ` +
           "Check the owner/repo spelling and that the deployment's GITHUB_TOKEN can see it.",
       );
     }
 
-    await ctx.runMutation(internal.teams.setTeamRepo, { teamId, fullName: trimmed });
-    return { fullName: trimmed };
+    await ctx.runMutation(internal.teams.setTeamRepo, { teamId, fullName });
+    return { fullName };
   },
 });
 
@@ -313,7 +352,9 @@ export const createGithubRepo = action({
     });
     if (!response.ok) {
       const text = await response.text();
-      throw new ConvexError(`GitHub repo creation failed (HTTP ${response.status}): ${text.slice(0, 300)}`);
+      throw new ConvexError(
+        `GitHub repo creation failed (HTTP ${response.status}): ${text.slice(0, 300)}`,
+      );
     }
     const repo = await response.json();
 
@@ -336,7 +377,24 @@ export const assertIsPm = internalQuery({
 export const setTeamRepo = internalMutation({
   args: { teamId: v.id("teams"), fullName: v.string() },
   handler: async (ctx, { teamId, fullName }) => {
-    await ctx.db.patch(teamId, { githubRepoFullName: fullName });
+    const team = await ctx.db.get(teamId);
+    if (!team) throw new ConvexError("Team not found");
+    if (team.githubRepoFullName !== fullName) {
+      for await (const member of ctx.db
+        .query("teamMembers")
+        .withIndex("by_team", (q) => q.eq("teamId", teamId))) {
+        if (member.githubManaged && member.role !== "pm") await ctx.db.delete(member._id);
+      }
+    }
+    const enabled = team.githubCollaboratorAutoSync !== false;
+    await ctx.db.patch(teamId, {
+      githubRepoFullName: fullName,
+      githubCollaboratorAutoSync: enabled,
+      githubCollaboratorSyncVersion: (team.githubCollaboratorSyncVersion ?? 0) + 1,
+      githubCollaboratorLastSyncedAt: undefined,
+      githubCollaboratorSyncError: undefined,
+    });
+    if (enabled) await ctx.scheduler.runAfter(0, internal.githubCollaborators.syncTeam, { teamId });
   },
 });
 
@@ -356,7 +414,9 @@ export const setTeamRepo = internalMutation({
 async function repoScopedCodingSeconds(ctx, userId, startDate, endDate, repoShortName) {
   const rows = await ctx.db
     .query("wakatimeDaily")
-    .withIndex("by_user_and_date", (q) => q.eq("userId", userId).gte("date", startDate).lte("date", endDate))
+    .withIndex("by_user_and_date", (q) =>
+      q.eq("userId", userId).gte("date", startDate).lte("date", endDate),
+    )
     .collect();
 
   const target = repoShortName.toLowerCase();
@@ -404,6 +464,7 @@ export const getTeamOverview = query({
 
         return {
           email: member.email,
+          githubLogin: member.githubLogin ?? null,
           commits: sum("commits"),
           // Only scoped to the linked repo's WakaTime project when one is
           // linked and that project name was actually seen — otherwise this

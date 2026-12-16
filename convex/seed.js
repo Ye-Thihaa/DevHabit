@@ -67,33 +67,12 @@ export function computeSeedLogRow(rand, { isWeekend, commits, maxCommits }) {
     14,
   );
 
-  const taskDifficulty = Math.round(clamp(1 + rand() * 4, 1, 5));
-  const coffeeIntake = Math.round(clamp(1 + (1 - energy) * 3 + rand(), 0, 8));
-  const aiToolUsageMinutes = Math.round(clamp(codingHours * (8 + rand() * 20), 0, 600));
-  const problemsSolved = Math.round(
-    clamp(codingHours * (0.9 - taskDifficulty * 0.08) + (rand() - 0.5) * 2, 0, 25),
-  );
-  const programmingScore = Math.round(
-    clamp(
-      3.8 +
-        energy * 2.8 +
-        activity * 1.3 +
-        (5 - taskDifficulty) * 0.3 +
-        (rand() + rand() - 1) * 2.6,
-      1,
-      10,
-    ),
-  );
+  const problemsSolved = Math.round(clamp(codingHours * 0.65 + (rand() - 0.5) * 2, 0, 25));
 
   return {
     codingHours: round(codingHours),
     sleepHours: round(sleepHours),
-    coffeeIntake,
-    aiToolUsageMinutes,
     problemsSolved,
-    taskDifficulty,
-    experienceLevel: 4,
-    programmingScore,
   };
 }
 
@@ -267,15 +246,17 @@ export const clearSeedData = mutation({
 export const seedCompleteDemoData = mutation({
   args: {
     days: v.optional(v.number()),
+    recordLog: v.optional(v.boolean()),
     seed: v.optional(v.number()),
   },
-  handler: async (ctx, { days = 90, seed = 42 }) => {
+  handler: async (ctx, { days = 90, seed = 42, recordLog = true }) => {
     requireSeedingEnabled();
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError("Not signed in");
 
     return await ctx.runMutation(internal.seedAdmin.seedCompleteDemoForUser, {
       userId,
+      recordLog,
       days,
       seed,
     });

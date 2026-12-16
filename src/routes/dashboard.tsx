@@ -12,9 +12,10 @@ import { AlertBanner } from "@/components/dashboard/alert-banner";
 import { BurnoutCard } from "@/components/dashboard/burnout-card";
 import { BurnoutTrendCard } from "@/components/dashboard/burnout-trend-card";
 import { CommitCoachCard } from "@/components/dashboard/commit-coach-card";
-import { CorrelationsCard } from "@/components/dashboard/correlations-card";
-import { DataQualityCard } from "@/components/dashboard/data-quality-card";
-import { DescriptiveCard } from "@/components/dashboard/descriptive-card";
+import { AnalyticsView } from "@/components/dashboard/analytics-view";
+import { HomeView } from "@/components/dashboard/home-view";
+import { Button } from "@/components/ui/button";
+import { Link } from "@tanstack/react-router";
 import { ExperienceCard } from "@/components/dashboard/experience-card";
 import { ExportButton } from "@/components/dashboard/export-button";
 import { LanguageCard } from "@/components/dashboard/language-card";
@@ -23,11 +24,8 @@ import { ProjectsCard } from "@/components/dashboard/projects-card";
 import { RepoProfileCard } from "@/components/dashboard/repo-profile-card";
 import { GithubSyncCard } from "@/components/dashboard/github-sync-card";
 import { LeetcodeSyncCard } from "@/components/dashboard/leetcode-sync-card";
-import { LagCard } from "@/components/dashboard/lag-card";
-import { PredictionCard } from "@/components/dashboard/prediction-card";
 import { StreakCard } from "@/components/dashboard/streak-card";
 import { TodayCodingCard } from "@/components/dashboard/today-coding-card";
-import { TrendsCard } from "@/components/dashboard/trends-card";
 import { WakatimeSyncCard } from "@/components/dashboard/wakatime-sync-card";
 import { WeeklySummaryCard } from "@/components/dashboard/weekly-summary-card";
 import { Segmented } from "@/components/ui/segmented";
@@ -48,7 +46,7 @@ function Reveal({ index, children }: { index: number; children: ReactNode }) {
   );
 }
 
-const VIEWS: DashboardView[] = ["overview", "profile", "analytics", "sync"];
+const VIEWS: DashboardView[] = ["home", "overview", "profile", "analytics", "sync"];
 
 // Descriptive and Trends each carried their own range picker, so the two
 // halves of the analytics view could silently disagree about which window
@@ -64,6 +62,10 @@ const RANGE_OPTIONS = [
 const DEFAULT_RANGE: RangeDays = 90;
 
 const VIEW_META: Record<DashboardView, { title: string; description: string }> = {
+  home: {
+    title: "Home",
+    description: "A simple weekly view of recorded activity, with a practical next step.",
+  },
   overview: {
     title: "Overview",
     description:
@@ -77,7 +79,7 @@ const VIEW_META: Record<DashboardView, { title: string; description: string }> =
   analytics: {
     title: "Analytics",
     description:
-      "Commits, pull requests and reviews are measured from the GitHub API. Sleep, coffee, focus and self-ratings come from your daily log. The analysis keeps the two apart.",
+      "Commits, pull requests and reviews are measured from the GitHub API. Sleep, coding time and practice come from your daily log. The analysis keeps the two apart.",
   },
   sync: {
     title: "Sync",
@@ -87,7 +89,7 @@ const VIEW_META: Record<DashboardView, { title: string; description: string }> =
 
 export const Route = createFileRoute("/dashboard")({
   // ?view= is the sidebar's active entry. An unknown or missing value falls
-  // back to overview rather than erroring, so an old bookmark still opens.
+  // back to Home. Existing overview/profile/analytics/sync bookmarks stay valid.
   // Both left optional so every other `<Link to="/dashboard">` in the app
   // stays valid without spelling them out.
   validateSearch: (
@@ -120,7 +122,7 @@ export const Route = createFileRoute("/dashboard")({
 
 function Dashboard() {
   const navigate = useNavigate();
-  const { view = "overview", range = DEFAULT_RANGE } = Route.useSearch();
+  const { view = "home", range = DEFAULT_RANGE } = Route.useSearch();
   const { isLoading, isAuthenticated } = useConvexAuth();
 
   // Commit timestamps are bucketed by the developer's clock, not UTC.
@@ -134,7 +136,7 @@ function Dashboard() {
 
   const summary: SummaryStats | null | undefined = useQuery(
     api.analytics.getSummaryStats,
-    isAuthenticated ? { days: 7 } : "skip",
+    isAuthenticated && view !== "home" ? { days: 7 } : "skip",
   );
 
   const stats = summary
@@ -154,6 +156,24 @@ function Dashboard() {
       <div className="grid min-h-screen place-items-center">
         <Loader2 className="size-6 animate-spin text-muted-foreground" />
       </div>
+    );
+  }
+
+  if (view === "home") {
+    return (
+      <AppShell
+        title="Home"
+        activeView="home"
+        actions={
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to="/dashboard" search={{ view: "sync" }}>
+              Manage connections
+            </Link>
+          </Button>
+        }
+      >
+        <HomeView />
+      </AppShell>
     );
   }
 
@@ -179,20 +199,8 @@ function Dashboard() {
             <RepoProfileCard />,
           ]
         : view === "sync"
-          ? [
-              <GithubSyncCard />,
-              <WakatimeSyncCard />,
-              <LeetcodeSyncCard />,
-              <CommitCoachCard />,
-            ]
-        : [
-            <DataQualityCard />,
-            <DescriptiveCard range={range} />,
-            <TrendsCard range={range} />,
-            <CorrelationsCard />,
-            <LagCard />,
-            <PredictionCard />,
-          ];
+          ? [<GithubSyncCard />, <WakatimeSyncCard />, <LeetcodeSyncCard />, <CommitCoachCard />]
+          : [];
 
   return (
     <AppShell
@@ -211,7 +219,7 @@ function Dashboard() {
               onValueChange={(next) =>
                 void navigate({ to: "/dashboard", search: { view, range: next } })
               }
-              className="hidden sm:inline-flex"
+              className="shrink-0"
             />
           )}
           <ExportButton />
@@ -221,31 +229,37 @@ function Dashboard() {
       <div className="space-y-6">
         <AlertBanner />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {(stats ?? [null, null, null, null]).map((s, i) => (
-            <div
-              key={s ? s.label : i}
-              className="rounded-xl border border-border bg-card p-4 shadow-card"
-            >
-              <p className="text-xs text-muted-foreground">{s ? s.label : "—"}</p>
-              <p className="stat-num mt-1 text-2xl font-semibold">{s ? s.value : "…"}</p>
-            </div>
-          ))}
-        </div>
+        {view !== "analytics" && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(stats ?? [null, null, null, null]).map((s, i) => (
+              <div
+                key={s ? s.label : i}
+                className="rounded-xl border border-border bg-card p-4 shadow-card"
+              >
+                <p className="text-xs text-muted-foreground">{s ? s.label : "—"}</p>
+                <p className="stat-num mt-1 text-2xl font-semibold">{s ? s.value : "…"}</p>
+              </div>
+            ))}
+          </div>
+        )}
 
-        {summary && summary.seededDays > 0 && (
+        {view !== "analytics" && summary && summary.seededDays > 0 && (
           <p className="rounded-lg border border-chart-5/40 bg-chart-5/10 px-3 py-2 text-xs">
             {summary.seededDays} of the last 7 days are generated seed data, not real entries.
           </p>
         )}
 
-        <div key={view} className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
-          {cards.map((card, i) => (
-            <Reveal key={i} index={i}>
-              {card}
-            </Reveal>
-          ))}
-        </div>
+        {view === "analytics" ? (
+          <AnalyticsView range={range} />
+        ) : (
+          <div key={view} className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+            {cards.map((card, i) => (
+              <Reveal key={i} index={i}>
+                {card}
+              </Reveal>
+            ))}
+          </div>
+        )}
       </div>
     </AppShell>
   );

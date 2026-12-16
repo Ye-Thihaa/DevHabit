@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useConvexAuth } from "@convex-dev/auth/react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -22,8 +22,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
+import type { Id } from "@convex/_generated/dataModel";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { GithubCollaboratorSync } from "@/components/dashboard/github-collaborator-sync";
+import { useGithubTeamMemberships } from "@/hooks/use-github-team-memberships";
+import { TeamPeopleUpdates } from "@/components/dashboard/team-people-updates";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type TeamTab = "people" | "activity" | "manage";
 
 export const Route = createFileRoute("/team")({
+  validateSearch: (search: Record<string, unknown>): { tab?: TeamTab } =>
+    search.tab === "people" || search.tab === "activity" || search.tab === "manage"
+      ? { tab: search.tab }
+      : {},
   head: () => ({
     meta: [
       { title: "Team — devhabit" },
@@ -42,7 +54,11 @@ const BURNOUT_BADGE: Record<string, string> = {
   high: "border-transparent bg-destructive/15 text-destructive",
 };
 
-function StatusMessage({ status }: { status: { kind: "success" | "error"; message: string } | null }) {
+function StatusMessage({
+  status,
+}: {
+  status: { kind: "success" | "error"; message: string } | null;
+}) {
   if (!status) return null;
   return (
     <div
@@ -205,8 +221,9 @@ function TeamGithubRepoCard({
     setBusy(true);
     setStatus(null);
     try {
-      await linkGithubRepo({ teamId: teamId as never, ownerRepo: ownerRepo.trim() });
-      setStatus({ kind: "success", message: `Linked ${ownerRepo.trim()}.` });
+      const result = await linkGithubRepo({ teamId: teamId as never, ownerRepo: ownerRepo.trim() });
+      setOwnerRepo(result.fullName);
+      setStatus({ kind: "success", message: `Linked ${result.fullName}.` });
     } catch (err) {
       setStatus({
         kind: "error",
@@ -281,14 +298,18 @@ function TeamGithubRepoCard({
       {mode === "link" ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">
-            <Label htmlFor="owner-repo">owner/repo</Label>
+            <Label htmlFor="owner-repo">Repository name or GitHub URL</Label>
             <Input
               id="owner-repo"
               className="font-mono"
-              placeholder="acme/widgets"
+              placeholder="Ye-Thihaa/DevHabit or a GitHub URL"
+              aria-describedby="owner-repo-hint"
               value={ownerRepo}
               onChange={(e) => setOwnerRepo(e.target.value)}
             />
+            <p id="owner-repo-hint" className="text-sm text-muted-foreground">
+              You can paste the full repository URL, including .git.
+            </p>
           </div>
           <Button disabled={busy} onClick={() => void handleLink()}>
             {busy && <Loader2 className="size-4 animate-spin" />}
@@ -323,23 +344,69 @@ function TeamRosterCard({ teamId }: { teamId: string }) {
   const roster = useQuery(api.teams.getTeamRoster, { teamId: teamId as never });
 
   return (
-    <Card title="Roster" description="Who's on the team, and whether their invite has been accepted." icon={Users}>
+    <Card
+      title="Roster"
+      description="Members and GitHub collaborators, with their sign-in status."
+      icon={Users}
+    >
       {roster === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : roster.length === 0 ? (
         <p className="text-sm text-muted-foreground">No members yet.</p>
       ) : (
         <ul className="space-y-2">
-          {roster.map((m: { email: string; role: string; status: string }) => (
-            <li
-              key={m.email}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm"
-            >
-              <span className="min-w-0 flex-1 truncate">{m.email}</span>
-              <Badge variant={m.role === "pm" ? "default" : "secondary"}>{m.role}</Badge>
-              <Badge variant={m.status === "active" ? "outline" : "secondary"}>{m.status}</Badge>
-            </li>
-          ))}
+          {roster.map(
+            (m: {
+              memberId: string;
+              email: string;
+              role: string;
+              status: string;
+              githubLogin: string | null;
+              githubAvatarUrl: string | null;
+              source: string;
+            }) => (
+              <li
+                key={m.memberId}
+                className="flex flex-col gap-3 rounded-lg border border-border px-3 py-3 text-sm sm:flex-row sm:items-center"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  {m.githubLogin && (
+                    <Avatar className="size-8">
+                      <AvatarImage src={m.githubAvatarUrl ?? undefined} alt="" />
+                      <AvatarFallback>{m.githubLogin.slice(0, 2).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
+                    {m.githubLogin ? (
+                      <a
+                        href={`https://github.com/${encodeURIComponent(m.githubLogin)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        {m.githubLogin}
+                      </a>
+                    ) : (
+                      m.email
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {m.source === "github" && <Badge variant="secondary">GitHub</Badge>}
+                  <Badge variant={m.role === "pm" ? "default" : "secondary"}>
+                    {m.role === "pm" ? "Manager" : "Member"}
+                  </Badge>
+                  <Badge variant={m.status === "active" ? "outline" : "secondary"}>
+                    {m.status === "pending" && m.source === "github"
+                      ? "Waiting for sign-in"
+                      : m.status === "pending"
+                        ? "Invited"
+                        : "Active"}
+                  </Badge>
+                </div>
+              </li>
+            ),
+          )}
         </ul>
       )}
     </Card>
@@ -354,7 +421,7 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
       title="Member overview"
       description={
         overview
-          ? `Last ${overview.windowDays} days — measured activity and burnout risk level only. Self-reported fields (sleep, coffee, difficulty) and the raw burnout score never appear here.`
+          ? `Last ${overview.windowDays} days — measured activity and burnout risk level only. Private daily-log fields and the raw burnout score never appear here.`
           : "Measured activity and burnout risk level only."
       }
       icon={Users}
@@ -371,7 +438,8 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
                 <th className="pb-2 pr-4">Member</th>
                 <th className="pb-2 pr-4">Commits (all repos)</th>
                 <th className="pb-2 pr-4">
-                  Coding hours {overview.repoShortName ? `(${overview.repoShortName})` : "(all projects)"}
+                  Coding hours{" "}
+                  {overview.repoShortName ? `(${overview.repoShortName})` : "(all projects)"}
                 </th>
                 <th className="pb-2 pr-4">Reviews</th>
                 <th className="pb-2 pr-4">Days active</th>
@@ -382,6 +450,7 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
               {overview.members.map(
                 (m: {
                   email: string;
+                  githubLogin: string | null;
                   commits: number;
                   codingHours: number;
                   codingHoursScope: "repo" | "all";
@@ -389,31 +458,32 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
                   daysActive: number;
                   burnoutLevel: string | null;
                 }) => (
-                <tr key={m.email} className="border-t border-border">
-                  <td className="py-2 pr-4">{m.email}</td>
-                  <td className="py-2 pr-4 font-mono">{m.commits}</td>
-                  <td className="py-2 pr-4 font-mono">{m.codingHours.toFixed(1)}h</td>
-                  <td className="py-2 pr-4 font-mono">{m.reviews}</td>
-                  <td className="py-2 pr-4 font-mono">
-                    {m.daysActive}/{overview.windowDays}
-                  </td>
-                  <td className="py-2">
-                    {m.burnoutLevel ? (
-                      <Badge className={BURNOUT_BADGE[m.burnoutLevel]}>{m.burnoutLevel}</Badge>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">insufficient data</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                  <tr key={m.githubLogin ?? m.email} className="border-t border-border">
+                    <td className="py-2 pr-4">{m.githubLogin ?? m.email}</td>
+                    <td className="py-2 pr-4 font-mono">{m.commits}</td>
+                    <td className="py-2 pr-4 font-mono">{m.codingHours.toFixed(1)}h</td>
+                    <td className="py-2 pr-4 font-mono">{m.reviews}</td>
+                    <td className="py-2 pr-4 font-mono">
+                      {m.daysActive}/{overview.windowDays}
+                    </td>
+                    <td className="py-2">
+                      {m.burnoutLevel ? (
+                        <Badge className={BURNOUT_BADGE[m.burnoutLevel]}>{m.burnoutLevel}</Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">insufficient data</span>
+                      )}
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
           {overview.repoShortName && (
             <p className="mt-3 text-xs text-muted-foreground">
-              Coding hours are scoped to the &ldquo;{overview.repoShortName}&rdquo; WakaTime project.
-              Commits stay a total across all of each member's repos — GitHub sync doesn't record
-              which repo a commit belongs to on a given day, only the day's total, so that figure
-              can't be scoped the same way yet.
+              Coding hours are scoped to the &ldquo;{overview.repoShortName}&rdquo; WakaTime
+              project. Commits stay a total across all of each member's repos — GitHub sync doesn't
+              record which repo a commit belongs to on a given day, only the day's total, so that
+              figure can't be scoped the same way yet.
             </p>
           )}
         </div>
@@ -452,7 +522,11 @@ function DeleteTeamCard({ teamId, onDeleted }: { teamId: string; onDeleted: () =
       icon={Trash2}
     >
       {!confirming ? (
-        <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}>
+        <Button
+          variant="outline"
+          className="text-destructive hover:text-destructive"
+          onClick={() => setConfirming(true)}
+        >
           <Trash2 className="size-4" />
           Delete team
         </Button>
@@ -477,7 +551,9 @@ function DeleteTeamCard({ teamId, onDeleted }: { teamId: string; onDeleted: () =
 
 function TeamPage() {
   const navigate = useNavigate();
+  const { tab = "people" } = Route.useSearch();
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const membershipError = useGithubTeamMemberships(isAuthenticated);
   const teams = useQuery(api.teams.getMyTeams, isAuthenticated ? {} : "skip");
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
 
@@ -486,8 +562,11 @@ function TeamPage() {
   }, [isLoading, isAuthenticated, navigate]);
 
   useEffect(() => {
-    if (teams && teams.length > 0 && !selectedTeamId) {
-      setSelectedTeamId(teams[0].teamId);
+    if (
+      teams &&
+      (!selectedTeamId || !teams.some((team: { teamId: string }) => team.teamId === selectedTeamId))
+    ) {
+      setSelectedTeamId(teams[0]?.teamId ?? null);
     }
   }, [teams, selectedTeamId]);
 
@@ -500,12 +579,17 @@ function TeamPage() {
   }
 
   const activeTeam =
-    teams.find((t: { teamId: string }) => t.teamId === selectedTeamId) ?? null;
+    teams.find((t: { teamId: string }) => t.teamId === selectedTeamId) ?? teams[0] ?? null;
   const isPm = activeTeam?.role === "pm";
 
   return (
-    <AppShell title="Team" description="Project-manager view — measured activity and burnout level, nothing self-reported.">
+    <AppShell title="Team" description="People, shared updates and team settings in one place.">
       <div className="max-w-4xl space-y-5">
+        {membershipError && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {membershipError}
+          </p>
+        )}
         {teams.length > 1 && (
           <div className="flex flex-wrap gap-2">
             {teams.map((t: { teamId: string; name: string }) => (
@@ -526,23 +610,109 @@ function TeamPage() {
           </div>
         )}
 
-        <CreateTeamCard onCreated={(teamId) => setSelectedTeamId(teamId)} />
+        {!activeTeam && <CreateTeamCard onCreated={(teamId) => setSelectedTeamId(teamId)} />}
 
         {activeTeam && (
-          <>
-            <TeamRosterCard teamId={activeTeam.teamId} />
-            {isPm && <InviteMemberCard teamId={activeTeam.teamId} />}
-            {isPm && (
-              <TeamGithubRepoCard teamId={activeTeam.teamId} currentRepo={activeTeam.githubRepoFullName} />
-            )}
-            {isPm && <MemberOverviewCard teamId={activeTeam.teamId} />}
-            {isPm && (
-              <DeleteTeamCard
-                teamId={activeTeam.teamId}
-                onDeleted={() => setSelectedTeamId(null)}
+          <Tabs
+            key={activeTeam.teamId}
+            value={tab}
+            onValueChange={(value) =>
+              void navigate({ to: "/team", search: { tab: value as TeamTab } })
+            }
+            className="min-w-0 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="min-w-0 break-words text-2xl font-semibold">{activeTeam.name}</h2>
+              <TabsList
+                aria-label="Team sections"
+                className="grid h-auto w-full grid-cols-3 sm:w-auto"
+              >
+                <TabsTrigger value="people" className="min-h-11">
+                  People
+                </TabsTrigger>
+                <TabsTrigger value="activity" className="min-h-11">
+                  Activity
+                </TabsTrigger>
+                <TabsTrigger value="manage" className="min-h-11">
+                  Manage
+                </TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="people" className="space-y-5">
+              <TeamRosterCard teamId={activeTeam.teamId} />
+              <TeamPeopleUpdates
+                key={activeTeam.teamId}
+                teamId={activeTeam.teamId as Id<"teams">}
               />
-            )}
-          </>
+            </TabsContent>
+            <TabsContent value="activity" className="space-y-5">
+              {isPm ? (
+                <MemberOverviewCard teamId={activeTeam.teamId} />
+              ) : (
+                <Card
+                  title="Team activity"
+                  description="Team-wide metrics are available to the project manager."
+                  icon={Users}
+                >
+                  <p className="text-muted-foreground">
+                    Your shared check-ins are in People. Your personal activity stays available on
+                    your dashboard.
+                  </p>
+                  <Button asChild variant="outline" className="mt-4 min-h-11">
+                    <Link to="/dashboard" search={{ view: "analytics" }}>
+                      View your activity
+                    </Link>
+                  </Button>
+                </Card>
+              )}
+            </TabsContent>
+            {/* Keep existing auto-sync initialization mounted when People is selected. */}
+            <TabsContent value="manage" forceMount hidden={tab !== "manage"} className="space-y-5">
+              {isPm ? (
+                <>
+                  <TeamGithubRepoCard
+                    teamId={activeTeam.teamId}
+                    currentRepo={activeTeam.githubRepoFullName}
+                  />
+                  <GithubCollaboratorSync
+                    teamId={activeTeam.teamId as Id<"teams">}
+                    repo={activeTeam.githubRepoFullName}
+                  />
+                  <InviteMemberCard teamId={activeTeam.teamId} />
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  Only the project manager can change this team's repository, collaborator sync or
+                  invitations.
+                </p>
+              )}
+              <details className="rounded-xl border border-border/60 bg-card p-4">
+                <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                  Create another team
+                </summary>
+                <CreateTeamCard
+                  onCreated={(teamId) => {
+                    setSelectedTeamId(teamId);
+                    void navigate({ to: "/team", search: { tab: "people" } });
+                  }}
+                />
+              </details>
+              {isPm && (
+                <details className="rounded-xl border border-border/60 bg-card p-4">
+                  <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                    Delete this team
+                  </summary>
+                  <DeleteTeamCard
+                    teamId={activeTeam.teamId}
+                    onDeleted={() => {
+                      setSelectedTeamId(null);
+                      void navigate({ to: "/team", search: { tab: "people" } });
+                    }}
+                  />
+                </details>
+              )}
+            </TabsContent>
+          </Tabs>
         )}
       </div>
     </AppShell>

@@ -286,7 +286,7 @@ If time is cut to five minutes: spend one minute on the group-project problem, o
 
 - [ ] Correct deployment/commit or updated local app; all five builder names verified.
 - [ ] Signed in; dashboard sample history ready; no credential dialogs on screen.
-- [ ] City view; kid-friendly labels on; height = lines changed; color = bug density.
+- [ ] City view: kid-friendly labels on; height = lines changed; color = bug density.
 - [ ] Whole-team camera; simulation reset; feed paused; Show mode off.
 - [ ] Low detail tested on the projector; screenshots available.
 - [ ] Challenge progress reset if demonstrating a first-time celebration.

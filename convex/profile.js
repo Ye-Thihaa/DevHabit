@@ -190,7 +190,15 @@ export const getRepoProfile = query({
       .collect();
 
     if (repos.length === 0) {
-      return { total: 0, owned: 0, forks: 0, languages: [], topics: [], recent: [], syncedAt: null };
+      return {
+        total: 0,
+        owned: 0,
+        forks: 0,
+        languages: [],
+        topics: [],
+        recent: [],
+        syncedAt: null,
+      };
     }
 
     const owned = repos.filter((r) => !r.isFork);
@@ -238,17 +246,13 @@ export const getRepoProfile = query({
 // Facts, not a verdict. Each entry is something the data actually records,
 // phrased so it cannot be mistaken for a rating: "reviewed 40 PRs" is a fact,
 // "senior" is a claim this data cannot support.
-//
-// The self-rated level rides along separately and is labelled as the user's
-// own answer, because that is exactly what it is.
 export const getExperienceSignals = query({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    const [user, github, wakatime, logs] = await Promise.all([
-      ctx.db.get(userId),
+    const [github, wakatime] = await Promise.all([
       ctx.db
         .query("githubDaily")
         .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -257,13 +261,12 @@ export const getExperienceSignals = query({
         .query("wakatimeDaily")
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .collect(),
-      ctx.db
-        .query("dailyLogs")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .collect(),
     ]);
 
-    const activeDates = github.filter((g) => g.commits > 0).map((g) => g.date).sort();
+    const activeDates = github
+      .filter((g) => g.commits > 0)
+      .map((g) => g.date)
+      .sort();
     const firstActive = activeDates[0] ?? null;
     const lastActive = activeDates.at(-1) ?? null;
 
@@ -294,9 +297,6 @@ export const getExperienceSignals = query({
           ) + 1
         : 0;
 
-    const realLogs = logs.filter((l) => l.isSeeded !== true);
-    const selfRated = realLogs.length > 0 ? realLogs.at(-1).experienceLevel ?? null : null;
-
     return {
       observedSpanDays,
       firstActiveDate: firstActive,
@@ -308,10 +308,6 @@ export const getExperienceSignals = query({
       totalReviews: totals.reviews,
       totalPullRequests: totals.pullRequests,
       reposTouched: totals.repos,
-      // The user's own answer on the daily-log form, most recent real entry.
-      // Presented as self-reported, never blended into anything computed.
-      selfRatedExperience: selfRated,
-      selfRatedFrom: realLogs.length > 0 ? realLogs.at(-1).date : null,
     };
   },
 });

@@ -1,6 +1,14 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { AlertCircle, CheckCircle2, Code2, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleHelp,
+  Code2,
+  Loader2,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -33,7 +41,10 @@ export function LeetcodeSection() {
       await setUsername({ leetcodeUsername: draft.trim() });
       setDraft("");
       setEditing(false);
-      setStatus({ kind: "success", message: "LeetCode username saved. Sync to pull today's totals." });
+      setStatus({
+        kind: "success",
+        message: "LeetCode username saved. Sync to pull today's totals.",
+      });
     } catch (err) {
       setStatus({
         kind: "error",
@@ -48,7 +59,7 @@ export function LeetcodeSection() {
     setBusy("sync");
     setStatus(null);
     try {
-      const result = await syncNow({});
+      const result = await syncNow({ recordLog: false });
       setStatus({
         kind: "success",
         message:
@@ -86,7 +97,11 @@ export function LeetcodeSection() {
   };
 
   return (
-    <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-7">
+    <section
+      id="leetcode-settings"
+      tabIndex={-1}
+      className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-7"
+    >
       <div className="flex items-start gap-3">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
           <Code2 className="size-4" />
@@ -118,7 +133,7 @@ export function LeetcodeSection() {
             </div>
             <Button disabled={busy !== null} onClick={() => void save()}>
               {busy === "save" && <Loader2 className="size-4 animate-spin" />}
-              Connect
+              Save username
             </Button>
           </div>
         ) : editing ? (
@@ -153,8 +168,8 @@ export function LeetcodeSection() {
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-              <CheckCircle2 className="size-4 shrink-0 text-success" />
-              <span className="text-muted-foreground">Connected —</span>
+              <CircleHelp className="size-4 shrink-0 text-muted-foreground" />
+              <span className="text-muted-foreground">Username saved —</span>
               <a
                 href={`https://leetcode.com/${username}/`}
                 target="_blank"
@@ -166,7 +181,12 @@ export function LeetcodeSection() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void sync()}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void sync()}
+              >
                 {busy === "sync" ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
@@ -174,7 +194,12 @@ export function LeetcodeSection() {
                 )}
                 Sync now
               </Button>
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setEditing(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => setEditing(true)}
+              >
                 Replace username
               </Button>
               <Button

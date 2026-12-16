@@ -10,6 +10,17 @@ OAuth login via `@convex-dev/auth`.
 For a beginner-friendly exhibition walkthrough, speaker script, slide outline,
 and rehearsal checklist, see [the project demonstration guide](docs/DEMONSTRATION_GUIDE.md).
 
+For the separate 24 × 30 inch vinyl banner, edit `poster/copy.ts`, preview `/poster`,
+and run `npm run poster:export`. See [poster/README.md](poster/README.md) for exact
+PNG sizes, print checks and screenshot provenance.
+
+Daily logs collect sleep and optional coding hours/practice.
+The retired habit inputs are removed from forms, analytics,
+exports and new seed data. Burnout risk uses four signals: sleep, coding hours,
+commit output and late-night activity. Existing deployments need the staged
+cleanup in [docs/RETIRED_HABITS.md](docs/RETIRED_HABITS.md) before the final schema
+can be deployed; this preserves daily logs and refreshes derived history.
+
 ### Landing page content
 
 Edit the landing page sections, team one-liners, repository URL, and
@@ -22,6 +33,129 @@ its height slider usable through an SVG fallback when WebGL or motion is disable
 The repository QR is a local SVG asset, not an external image-service request.
 After changing `repoUrl`, regenerate it with `python scripts/generate_repo_qr.py`
 (requires the Python `qrcode` package). The generator reads the URL from `copy.ts`.
+
+## Simple Home and weekly brief
+
+`/dashboard` now opens Home: three GitHub activity totals, a daily commit chart,
+and an automatic weekly brief with “What happened”, “What needs attention” and
+“Next step”. It uses recorded values and templates; no AI key is required.
+
+Project managers can select their team; other accounts see their own activity.
+All active members can choose a team workspace to read and share check-ins.
+Team totals cover members' accounts across all repositories, not unique commits
+in the linked repository. Missing records stay unknown, migrated self-reported
+counts are excluded, and generated records are labelled. Week comparisons need
+complete, non-demo coverage for both periods. Supporting numbers show the dates
+and coverage behind the brief.
+
+Expand **Advanced analysis** in the sidebar to reach every existing screen:
+Personal overview (including the original AI weekly summary), Developer profile,
+Analytics, Code City, Sync and Daily log. Existing `?view=overview`, `profile`,
+`analytics` and `sync` URLs still work. Existing data was not migrated.
+
+The new read-only backend function is `home:getWeeklyActivity`. Deploy Convex
+before publishing the frontend update to production. Local `npx convex dev`
+syncs it to the selected development deployment.
+
+To repeat the read-only visual checks, start
+`npx vite --config scripts/ui-audit.config.mjs`, then run
+`node scripts/simple-home-check.mjs`. Screenshots and the report go to `ui-audit/`;
+the fixture adapter is isolated from the app and never writes to Convex.
+
+### Quick team check-ins
+
+Choose a team in Home's **Workspace** selector, then use **Add my check-in** or
+**Update my check-in** in Team updates. “Working on”, “Blocked by” and “Need help
+with” are optional; at least one must be filled in, with 280 characters per
+answer. Leave blockers/help blank when they do not apply. Saving replaces your
+one current check-in for that team; **Remove my check-in** removes only yours.
+
+Check-ins are explicitly shared with active teammates and stored separately
+from private daily logs in the new `teamCheckIns` table. Members edit only their
+own update; inactive members lose access and their updates disappear from the
+feed. Regular members' GitHub totals remain personal. Team deletion cleans up
+its shared check-ins as part of the existing team overlay deletion.
+
+Home shows names, timestamps and an **Outdated** label at seven days. The brief
+counts only current, explicitly reported blockers and help requests, and links
+to their source updates. Counts describe each member's latest update, not a
+history of issues or a performance score. No AI key is needed.
+
+Deploy the additive schema and `checkIns` functions to Convex before publishing
+the frontend. No existing table or data needs to be dropped or migrated.
+For browser verification, run `node scripts/team-checkins-check.mjs` with the
+same audit server running. Its mock writes use browser storage only; backend
+ownership and persistence are tested separately with `npm test`.
+
+### Automatic GitHub collaborator roster
+
+On the Team page, link a GitHub repository. Collaborator auto-sync starts
+automatically and refreshes every 15 minutes in the backend, even with the page
+closed. Existing linked teams enable it when a manager next opens Team. Managers
+can use **Sync now** or pause the **Auto-sync collaborators** switch. Manual
+invitations and existing team features remain available.
+
+The sync reads collaborators (not contributors), skips bots, and supports up to
+100 collaborators/roster entries. It fetches every required page before applying
+changes. API failures, oversized lists and stale requests preserve the roster.
+The team's owner must have a verified GitHub account in that collaborator list;
+the shared deployment token alone cannot import an unrelated repository.
+
+GitHub IDs are matched against Convex Auth's verified `authAccounts`, never the
+editable GitHub username setting. Existing verified accounts link automatically;
+new users appear as **Waiting for sign-in** and link when they next open Home or
+Team after GitHub sign-in. Pending claims need a successful sync within the last
+30 minutes. No invitation emails or GitHub permission changes are sent.
+
+Only GitHub-managed memberships are removed when collaborators disappear in a
+successful sync or the linked repo changes. Manual memberships and the PM are
+preserved. Pausing freezes existing memberships and prevents pending claims.
+Personal activity/history is never deleted. Members still connect/sync their
+own activity and WakaTime; collaborator import alone does not collect it.
+
+Set `GITHUB_TOKEN` on the Convex deployment with access to the linked repository.
+GitHub documents the [collaborator endpoint and required permissions](https://docs.github.com/en/rest/collaborators/collaborators#list-repository-collaborators):
+fine-grained tokens need repository Metadata read permission; classic tokens need
+`repo` and `read:org`, with the relevant repository/organization access.
+The Team card shows the last successful sync and any access error.
+
+Deploy the additive schema/indexes and backend before the frontend. To repeat
+the isolated UI checks, start the audit Vite server and run
+`node scripts/collaborator-sync-check.mjs`. Screenshots and results go to `ui-audit/`.
+
+### Connection health and Team sections
+
+Settings now shows current health for GitHub, WakaTime and LeetCode. The same
+state appears next to each activity sync control. **Token/Username saved** only
+means the details were stored. **Last sync successful**, **No activity received**,
+**Partial data received** and **Action needed** come from actual activity sync
+outcomes. Expand **Sync details** to see the successful range and received values.
+These checks do not prove that an editor plugin is running; WakaTime includes
+separate tracking setup instructions and keeps the API-key/OAuth distinction clear.
+
+One `connectionHealth` row per user/provider stores current state, not a history
+log. Failures keep the last successful range/data; credential changes invalidate
+old verification. Stale results cannot verify replacement credentials or overwrite
+a newer attempt. Credentials and raw provider errors are excluded from health
+responses, and only the signed-in user can read their health. Existing activity
+tables, log suppression, sync actions and automatic refreshes remain in place.
+The monitored paths are GitHub contribution/detail syncs, WakaTime imports and
+LeetCode profile snapshots. Existing records need one new activity sync to establish
+health; old/seeded data alone does not establish a working connection.
+
+Team defaults to **People** (roster and shared check-ins). **Activity** contains
+the existing manager-only member overview. **Manage** contains repository linking,
+collaborator auto-sync, manual invitations and expandable create/delete controls.
+Regular members retain their check-ins and personal analytics, and can create
+another team, while existing manager permissions stay enforced on the backend.
+Tabs support keyboard navigation, browser history and `/team?tab=people|activity|manage`.
+Collaborator auto-sync still initializes when a manager opens Team, even while
+Manage is hidden. With no teams, the create-team form stays immediately available.
+
+Run `node scripts/health-team-check.mjs` with the audit Vite server for isolated
+desktop/mobile checks. Mock writes stay in browser storage. Screenshots and a
+report are saved in `ui-audit/`. Deploy the additive Convex schema/functions before
+publishing the frontend update; no existing records need to be migrated or deleted.
 
 ## CI/CD Pipeline
 

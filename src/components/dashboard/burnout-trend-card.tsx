@@ -14,7 +14,12 @@ import {
 import { Card } from "@/components/dashboard/card";
 import { api } from "@convex/_generated/api";
 
-type HistoryRow = { date: string; score: number; level: "low" | "moderate" | "high"; sampleSize: number };
+type HistoryRow = {
+  date: string;
+  score: number;
+  level: "low" | "moderate" | "high";
+  sampleSize: number;
+};
 
 const LEVEL_COLOR: Record<HistoryRow["level"], string> = {
   low: "var(--color-success)",
@@ -43,8 +48,8 @@ export function BurnoutTrendCard() {
         ) : data.length < 2 ? (
           <div className="grid h-full place-items-center rounded-xl border border-dashed border-border px-6 text-center">
             <p className="text-sm text-muted-foreground">
-              Not enough history yet — a snapshot is taken once a day, so a trend line needs at least
-              a couple of days to appear.
+              Not enough history yet — a snapshot is taken once a day, so a trend line needs at
+              least a couple of days to appear.
             </p>
           </div>
         ) : (

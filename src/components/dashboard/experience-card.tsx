@@ -13,8 +13,6 @@ type Signals = {
   totalReviews: number;
   totalPullRequests: number;
   reposTouched: number;
-  selfRatedExperience: number | null;
-  selfRatedFrom: string | null;
 };
 
 function Signal({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -57,31 +55,8 @@ export function ExperienceCard() {
         <Signal label="Languages used" value={String(s.distinctLanguages)} />
         <Signal label="Commits" value={s.totalCommits.toLocaleString()} />
         <Signal label="PRs opened" value={String(s.totalPullRequests)} />
-        <Signal
-          label="PRs reviewed"
-          value={String(s.totalReviews)}
-          note="reviewing others' code"
-        />
+        <Signal label="PRs reviewed" value={String(s.totalReviews)} note="reviewing others' code" />
       </div>
-
-      {s.selfRatedExperience !== null && (
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-chart-5/40 bg-chart-5/10 p-3">
-          <div>
-            <p className="text-sm">
-              You rated your own experience{" "}
-              <span className="stat-num font-medium">{s.selfRatedExperience}/5</span>
-              {s.selfRatedFrom && (
-                <span className="text-muted-foreground"> on {s.selfRatedFrom}</span>
-              )}
-              .
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              This is your own answer from the daily log. It is shown next to the measured numbers,
-              never mixed into them.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* The honest limit of the feature, stated where someone reading the
           numbers will actually see it rather than buried in a footnote. */}

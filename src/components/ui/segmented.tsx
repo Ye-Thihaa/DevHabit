@@ -36,9 +36,36 @@ export function Segmented<T extends string | number>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(event) => {
+              const direction =
+                event.key === "ArrowRight" || event.key === "ArrowDown"
+                  ? 1
+                  : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                    ? -1
+                    : 0;
+              if (!direction && event.key !== "Home" && event.key !== "End") return;
+              event.preventDefault();
+              const index = options.indexOf(option);
+              const nextIndex =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? options.length - 1
+                    : (index + direction + options.length) % options.length;
+              const next = options[nextIndex];
+              if (next) {
+                onValueChange(next.value);
+                const buttons =
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                    '[role="radio"]',
+                  );
+                buttons?.[nextIndex]?.focus();
+              }
+            }}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "rounded-lg px-3 py-1 font-mono text-xs transition-colors",
+              "min-h-11 min-w-11 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
               "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               active
                 ? "bg-background text-foreground shadow-card"

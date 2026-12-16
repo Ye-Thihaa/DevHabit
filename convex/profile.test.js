@@ -51,12 +51,7 @@ async function addLog(t, userId, date, fields = {}) {
       date,
       codingHours: 4,
       sleepHours: 7,
-      coffeeIntake: 1,
-      aiToolUsageMinutes: 0,
       problemsSolved: 2,
-      taskDifficulty: 2,
-      experienceLevel: 3,
-      programmingScore: 5,
       ...fields,
     });
   });
@@ -136,7 +131,10 @@ describe("getProjectBreakdown", () => {
       userId,
       day(0),
       [{ name: "TypeScript", seconds: 3600 }],
-      [{ name: "devhabit", seconds: 2400 }, { name: "dotfiles", seconds: 1200 }],
+      [
+        { name: "devhabit", seconds: 2400 },
+        { name: "dotfiles", seconds: 1200 },
+      ],
     );
     await addWakatime(
       t,
@@ -206,30 +204,22 @@ describe("getExperienceSignals", () => {
     expect(result).not.toHaveProperty("seniority");
   });
 
-  test("self-rated experience is carried through untouched, with its date", async () => {
-    const t = convexTest(schema);
-    const userId = await makeUser(t);
-    const asUser = await signInAs(t, userId);
+  test.each([false, true])(
+    "daily logs never supply a self-rating (seeded: %s)",
+    async (isSeeded) => {
+      const t = convexTest(schema);
+      const userId = await makeUser(t);
+      const asUser = await signInAs(t, userId);
 
-    await addLog(t, userId, day(-1), { experienceLevel: 4 });
+      await addLog(t, userId, day(-1), { isSeeded });
+      await addGithub(t, userId, day(-1), { commits: 3 });
 
-    const result = await asUser.query(api.profile.getExperienceSignals, {});
-    expect(result.selfRatedExperience).toBe(4);
-    expect(result.selfRatedFrom).toBe(day(-1));
-  });
-
-  // Seeded rows are generated, so a demo dataset must not supply the user's
-  // own self-rating.
-  test("seeded logs do not supply the self-rating", async () => {
-    const t = convexTest(schema);
-    const userId = await makeUser(t);
-    const asUser = await signInAs(t, userId);
-
-    await addLog(t, userId, day(-1), { experienceLevel: 5, isSeeded: true });
-
-    const result = await asUser.query(api.profile.getExperienceSignals, {});
-    expect(result.selfRatedExperience).toBeNull();
-  });
+      const result = await asUser.query(api.profile.getExperienceSignals, {});
+      expect(result.totalCommits).toBe(3);
+      expect(result).not.toHaveProperty("selfRatedExperience");
+      expect(result).not.toHaveProperty("selfRatedFrom");
+    },
+  );
 });
 
 describe("getProductivityIndex", () => {

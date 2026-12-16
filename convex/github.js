@@ -1,9 +1,10 @@
-import { action, internalMutation, internalQuery } from "./_generated/server";
+import { action, internalMutation } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { api, internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { dateRange, daysBetween, shiftDateString } from "./lib/stats.js";
 import { GITHUB_FILE_LIST_LIMIT, summarizeCommitFiles } from "./lib/commitFiles.js";
+import { withConnectionHealth } from "./lib/connectionHealth";
 
 // Ingestion of the measured layer.
 //
@@ -50,8 +51,8 @@ const MAX_REPOS_PER_PROFILE_SYNC = 100;
 // Forks are kept but flagged, because "has 40 forks" and "wrote 40 repos" are
 // very different claims and the reader should be able to tell them apart.
 export const syncRepoProfile = action({
-  args: {},
-  handler: async (ctx) => {
+  args: { recordLog: v.optional(v.boolean()) },
+  handler: async (ctx, { recordLog = true }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
       throw new ConvexError("Not signed in");
@@ -77,12 +78,14 @@ export const syncRepoProfile = action({
       repos = await response.json();
     } catch (err) {
       const message = err instanceof ConvexError ? err.data : `Repo sync failed: ${err.message}`;
-      await ctx.runMutation(internal.github.recordRepoSync, {
-        userId,
-        written: 0,
-        status: "error",
-        message: String(message).slice(0, 300),
-      });
+      if (recordLog) {
+        await ctx.runMutation(internal.github.recordRepoSync, {
+          userId,
+          written: 0,
+          status: "error",
+          message: String(message).slice(0, 300),
+        });
+      }
       throw err instanceof ConvexError ? err : new ConvexError(message);
     }
 
@@ -99,7 +102,9 @@ export const syncRepoProfile = action({
     }));
 
     const written = await ctx.runMutation(internal.github.writeRepoProfile, { userId, rows });
-    await ctx.runMutation(internal.github.recordRepoSync, { userId, written, status: "ok" });
+    if (recordLog) {
+      await ctx.runMutation(internal.github.recordRepoSync, { userId, written, status: "ok" });
+    }
     return { written };
   },
 });
@@ -242,121 +247,154 @@ function countByDate(repositories, offsetMinutes) {
 
 export const backfillCalendar = action({
   args: {
+    recordLog: v.optional(v.boolean()),
     // How far back to pull. Defaults to a full year, which is what makes the
     // dataset large enough for the correlations to mean anything.
     days: v.optional(v.number()),
   },
-  handler: async (ctx, { days = MAX_CALENDAR_DAYS }) => {
+  handler: async (ctx, { days = MAX_CALENDAR_DAYS, recordLog = true }) => {
     const { userId, login, offsetMinutes } = await resolveUser(ctx);
-    const token = requireToken();
-
-    const span = Math.min(Math.max(Math.floor(days), 1), MAX_CALENDAR_DAYS);
-    const endDate = new Date().toISOString().slice(0, 10);
-    const startDate = shiftDateString(endDate, -(span - 1));
-
-    let payload;
-    try {
-      const response = await fetch(GITHUB_GRAPHQL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          query: CONTRIBUTIONS_QUERY,
-          variables: {
-            login,
-            from: `${startDate}T00:00:00Z`,
-            to: `${endDate}T23:59:59Z`,
-          },
-        }),
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        throw new ConvexError(`GitHub GraphQL error (${response.status}): ${text.slice(0, 300)}`);
-      }
-      payload = await response.json();
-    } catch (err) {
-      await ctx.runMutation(internal.github.recordSyncRun, {
-        userId,
-        kind: "calendar",
-        startDate,
-        endDate,
-        daysWritten: 0,
-        status: "error",
-        message: err instanceof ConvexError ? String(err.data) : "Network error reaching GitHub",
-      });
-      throw err;
-    }
-
-    if (payload.errors?.length) {
-      const message = payload.errors.map((e) => e.message).join("; ");
-      await ctx.runMutation(internal.github.recordSyncRun, {
-        userId,
-        kind: "calendar",
-        startDate,
-        endDate,
-        daysWritten: 0,
-        status: "error",
-        message,
-      });
-      throw new ConvexError(`GitHub GraphQL error: ${message}`);
-    }
-
-    const collection = payload.data?.user?.contributionsCollection;
-    if (!collection) {
-      throw new ConvexError(`GitHub user "${login}" not found or not visible with this token.`);
-    }
-
-    const prByDate = countByDate(collection.pullRequestContributionsByRepository, offsetMinutes);
-    const issueByDate = countByDate(collection.issueContributionsByRepository, offsetMinutes);
-    const reviewByDate = countByDate(
-      collection.pullRequestReviewContributionsByRepository,
-      offsetMinutes,
-    );
-
-    const rows = [];
-    for (const week of collection.contributionCalendar?.weeks ?? []) {
-      for (const day of week.contributionDays ?? []) {
-        if (day.date < startDate || day.date > endDate) continue;
-        rows.push({
-          date: day.date,
-          // The calendar's contributionCount folds commits, PRs, issues and
-          // reviews into one number. Subtracting the three we counted
-          // separately leaves the commit contributions.
-          commits: Math.max(
-            day.contributionCount -
-              (prByDate[day.date] ?? 0) -
-              (issueByDate[day.date] ?? 0) -
-              (reviewByDate[day.date] ?? 0),
-            0,
-          ),
-          pullRequestsOpened: prByDate[day.date] ?? 0,
-          issuesOpened: issueByDate[day.date] ?? 0,
-          reviews: reviewByDate[day.date] ?? 0,
-        });
-      }
-    }
-
-    const written = await ctx.runMutation(internal.github.writeCalendarDays, { userId, rows });
-
-    await ctx.runMutation(internal.github.recordSyncRun, {
+    let activityCount = 0;
+    return withConnectionHealth(
+      ctx,
       userId,
-      kind: "calendar",
-      startDate,
-      endDate,
-      daysWritten: written,
-      status: "ok",
-    });
+      "github",
+      async () => {
+        const token = requireToken();
 
-    return {
-      startDate,
-      endDate,
-      daysWritten: written,
-      activeDays: rows.filter((r) => r.commits > 0).length,
-      totalCommits: rows.reduce((sum, r) => sum + r.commits, 0),
-    };
+        const span = Math.min(Math.max(Math.floor(days), 1), MAX_CALENDAR_DAYS);
+        const endDate = new Date().toISOString().slice(0, 10);
+        const startDate = shiftDateString(endDate, -(span - 1));
+
+        let payload;
+        try {
+          const response = await fetch(GITHUB_GRAPHQL, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              query: CONTRIBUTIONS_QUERY,
+              variables: {
+                login,
+                from: `${startDate}T00:00:00Z`,
+                to: `${endDate}T23:59:59Z`,
+              },
+            }),
+          });
+
+          if (!response.ok) {
+            const text = await response.text();
+            throw new ConvexError(
+              `GitHub GraphQL error (${response.status}): ${text.slice(0, 300)}`,
+            );
+          }
+          payload = await response.json();
+        } catch (err) {
+          if (recordLog) {
+            await ctx.runMutation(internal.github.recordSyncRun, {
+              userId,
+              kind: "calendar",
+              startDate,
+              endDate,
+              daysWritten: 0,
+              status: "error",
+              message:
+                err instanceof ConvexError ? String(err.data) : "Network error reaching GitHub",
+            });
+          }
+          throw err;
+        }
+
+        if (payload.errors?.length) {
+          const message = payload.errors.map((e) => e.message).join("; ");
+          if (recordLog) {
+            await ctx.runMutation(internal.github.recordSyncRun, {
+              userId,
+              kind: "calendar",
+              startDate,
+              endDate,
+              daysWritten: 0,
+              status: "error",
+              message,
+            });
+          }
+          throw new ConvexError(`GitHub GraphQL error: ${message}`);
+        }
+
+        const collection = payload.data?.user?.contributionsCollection;
+        if (!collection) {
+          throw new ConvexError(`GitHub user "${login}" not found or not visible with this token.`);
+        }
+
+        const prByDate = countByDate(
+          collection.pullRequestContributionsByRepository,
+          offsetMinutes,
+        );
+        const issueByDate = countByDate(collection.issueContributionsByRepository, offsetMinutes);
+        const reviewByDate = countByDate(
+          collection.pullRequestReviewContributionsByRepository,
+          offsetMinutes,
+        );
+
+        const rows = [];
+        for (const week of collection.contributionCalendar?.weeks ?? []) {
+          for (const day of week.contributionDays ?? []) {
+            if (day.date < startDate || day.date > endDate) continue;
+            rows.push({
+              date: day.date,
+              // The calendar's contributionCount folds commits, PRs, issues and
+              // reviews into one number. Subtracting the three we counted
+              // separately leaves the commit contributions.
+              commits: Math.max(
+                day.contributionCount -
+                  (prByDate[day.date] ?? 0) -
+                  (issueByDate[day.date] ?? 0) -
+                  (reviewByDate[day.date] ?? 0),
+                0,
+              ),
+              pullRequestsOpened: prByDate[day.date] ?? 0,
+              issuesOpened: issueByDate[day.date] ?? 0,
+              reviews: reviewByDate[day.date] ?? 0,
+            });
+          }
+        }
+
+        activityCount = rows.reduce(
+          (sum, row) => sum + row.commits + row.pullRequestsOpened + row.issuesOpened + row.reviews,
+          0,
+        );
+        const written = await ctx.runMutation(internal.github.writeCalendarDays, { userId, rows });
+
+        if (recordLog) {
+          await ctx.runMutation(internal.github.recordSyncRun, {
+            userId,
+            kind: "calendar",
+            startDate,
+            endDate,
+            daysWritten: written,
+            status: "ok",
+          });
+        }
+
+        return {
+          startDate,
+          endDate,
+          daysWritten: written,
+          activeDays: rows.filter((r) => r.commits > 0).length,
+          totalCommits: rows.reduce((sum, r) => sum + r.commits, 0),
+        };
+      },
+      (result) => ({
+        startDate: result.startDate,
+        endDate: result.endDate,
+        records: result.daysWritten,
+        activity: activityCount,
+        unit: "contributions",
+      }),
+      { identity: login },
+    );
   },
 });
 
@@ -364,191 +402,214 @@ export const backfillCalendar = action({
 
 export const syncCommitDetail = action({
   args: {
+    recordLog: v.optional(v.boolean()),
     startDate: v.string(),
     endDate: v.string(),
   },
-  handler: async (ctx, { startDate, endDate }) => {
+  handler: async (ctx, { startDate, endDate, recordLog = true }) => {
     const { userId, login, offsetMinutes } = await resolveUser(ctx);
-    const token = requireToken();
+    return withConnectionHealth(
+      ctx,
+      userId,
+      "github",
+      async () => {
+        const token = requireToken();
 
-    const span = daysBetween(startDate, endDate);
-    if (span < 0) throw new ConvexError("startDate must be on or before endDate");
-    if (span + 1 > MAX_DETAIL_DAYS) {
-      throw new ConvexError(
-        `Detailed sync is limited to ${MAX_DETAIL_DAYS} days per run (asked for ${span + 1}). ` +
-          "It walks every commit in the range, so it is rate-limit heavy — run it month by month.",
-      );
-    }
-
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-    };
-
-    const reposResponse = await fetch(
-      `${GITHUB_REST}/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator`,
-      { headers },
-    );
-    if (!reposResponse.ok) {
-      const text = await reposResponse.text();
-      throw new ConvexError(`GitHub REST error (${reposResponse.status}): ${text.slice(0, 300)}`);
-    }
-    const repos = await reposResponse.json();
-
-    // Repos not pushed to since the window opened cannot contain commits in it.
-    const windowStartMs = new Date(startDate + "T00:00:00Z").getTime();
-    const candidates = repos
-      .filter((repo) => new Date(repo.pushed_at ?? 0).getTime() >= windowStartMs)
-      .slice(0, MAX_REPOS_PER_DETAIL_SYNC);
-
-    // date -> accumulator
-    const byDate = {};
-    const ensure = (date) => {
-      if (!byDate[date]) {
-        byDate[date] = {
-          date,
-          additions: 0,
-          deletions: 0,
-          additionsRaw: 0,
-          deletionsRaw: 0,
-          filesChanged: 0,
-          filesExcluded: 0,
-          repos: new Set(),
-          buckets: { night: 0, morning: 0, afternoon: 0, evening: 0 },
-          commits: 0,
-        };
-      }
-      return byDate[date];
-    };
-
-    let commitsInspected = 0;
-    let truncated = false;
-    let commitsWithTruncatedFileList = 0;
-
-    for (const repo of candidates) {
-      if (commitsInspected >= MAX_COMMITS_PER_DETAIL_SYNC) {
-        truncated = true;
-        break;
-      }
-
-      // GitHub filters by UTC instant, but the range we want is in local days.
-      // Widen by a day on each side and discard the overhang after converting
-      // each commit to its local date, so boundary commits aren't lost.
-      const listUrl =
-        `${GITHUB_REST}/repos/${repo.full_name}/commits` +
-        `?author=${encodeURIComponent(login)}` +
-        `&since=${shiftDateString(startDate, -1)}T00:00:00Z` +
-        `&until=${shiftDateString(endDate, 1)}T23:59:59Z&per_page=100`;
-
-      const listResponse = await fetch(listUrl, { headers });
-      // 409 = empty repository, 404 = no access. Neither is fatal for the run.
-      if (listResponse.status === 409 || listResponse.status === 404) continue;
-      if (!listResponse.ok) {
-        const text = await listResponse.text();
-        throw new ConvexError(`GitHub REST error (${listResponse.status}): ${text.slice(0, 300)}`);
-      }
-
-      const commits = await listResponse.json();
-      for (const commit of commits) {
-        if (commitsInspected >= MAX_COMMITS_PER_DETAIL_SYNC) {
-          truncated = true;
-          break;
+        const span = daysBetween(startDate, endDate);
+        if (span < 0) throw new ConvexError("startDate must be on or before endDate");
+        if (span + 1 > MAX_DETAIL_DAYS) {
+          throw new ConvexError(
+            `Detailed sync is limited to ${MAX_DETAIL_DAYS} days per run (asked for ${span + 1}). ` +
+              "It walks every commit in the range, so it is rate-limit heavy — run it month by month.",
+          );
         }
-        commitsInspected++;
 
-        // Author date, not committer date — rebases rewrite the latter and
-        // would smear a day's work onto whenever the rebase happened.
-        const authored = commit.commit?.author?.date;
-        if (!authored) continue;
-        const { date, hour } = toLocalParts(authored, offsetMinutes);
-        if (date < startDate || date > endDate) continue;
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+        };
 
-        const acc = ensure(date);
-        acc.commits++;
-        acc.repos.add(repo.full_name);
-        acc.buckets[bucketForHour(hour)]++;
-
-        // The list endpoint omits diff stats and the file list; one extra
-        // request per commit gets both.
-        const detailResponse = await fetch(
-          `${GITHUB_REST}/repos/${repo.full_name}/commits/${commit.sha}`,
+        const reposResponse = await fetch(
+          `${GITHUB_REST}/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator`,
           { headers },
         );
-        if (detailResponse.ok) {
-          const detail = await detailResponse.json();
-          const summary = summarizeCommitFiles(detail.files, detail.stats);
-          acc.additions += summary.additions;
-          acc.deletions += summary.deletions;
-          acc.additionsRaw += summary.rawAdditions;
-          acc.deletionsRaw += summary.rawDeletions;
-          acc.filesChanged += summary.filesChanged;
-          acc.filesExcluded += summary.filesExcluded;
-          if (summary.filesTruncated) commitsWithTruncatedFileList++;
+        if (!reposResponse.ok) {
+          const text = await reposResponse.text();
+          throw new ConvexError(
+            `GitHub REST error (${reposResponse.status}): ${text.slice(0, 300)}`,
+          );
         }
-      }
-    }
+        const repos = await reposResponse.json();
 
-    const rows = dateRange(startDate, endDate).map((date) => {
-      const acc = byDate[date];
-      return {
-        date,
-        commits: acc?.commits ?? 0,
-        additions: acc?.additions ?? 0,
-        deletions: acc?.deletions ?? 0,
-        additionsRaw: acc?.additionsRaw ?? 0,
-        deletionsRaw: acc?.deletionsRaw ?? 0,
-        filesChanged: acc?.filesChanged ?? 0,
-        filesExcluded: acc?.filesExcluded ?? 0,
-        reposTouched: acc ? acc.repos.size : 0,
-        commitsByBucket: acc?.buckets ?? { night: 0, morning: 0, afternoon: 0, evening: 0 },
-      };
-    });
+        // Repos not pushed to since the window opened cannot contain commits in it.
+        const windowStartMs = new Date(startDate + "T00:00:00Z").getTime();
+        const candidates = repos
+          .filter((repo) => new Date(repo.pushed_at ?? 0).getTime() >= windowStartMs)
+          .slice(0, MAX_REPOS_PER_DETAIL_SYNC);
 
-    const written = await ctx.runMutation(internal.github.writeDetailDays, { userId, rows });
+        // date -> accumulator
+        const byDate = {};
+        const ensure = (date) => {
+          if (!byDate[date]) {
+            byDate[date] = {
+              date,
+              additions: 0,
+              deletions: 0,
+              additionsRaw: 0,
+              deletionsRaw: 0,
+              filesChanged: 0,
+              filesExcluded: 0,
+              repos: new Set(),
+              buckets: { night: 0, morning: 0, afternoon: 0, evening: 0 },
+              commits: 0,
+            };
+          }
+          return byDate[date];
+        };
 
-    const notes = [];
-    if (truncated) {
-      notes.push(
-        `Stopped at the ${MAX_COMMITS_PER_DETAIL_SYNC}-commit cap — the range is only partly detailed.`,
-      );
-    }
-    if (commitsWithTruncatedFileList > 0) {
-      notes.push(
-        `${commitsWithTruncatedFileList} commit(s) exceeded GitHub's ${GITHUB_FILE_LIST_LIMIT}-file listing limit; their line counts are a floor, not a total.`,
-      );
-    }
-    if (offsetMinutes === 0) {
-      notes.push("No timezone offset recorded — times bucketed as UTC.");
-    }
+        let commitsInspected = 0;
+        let truncated = false;
+        let commitsWithTruncatedFileList = 0;
 
-    await ctx.runMutation(internal.github.recordSyncRun, {
-      userId,
-      kind: "detailed",
-      startDate,
-      endDate,
-      daysWritten: written,
-      status: "ok",
-      message: notes.length > 0 ? notes.join(" ") : undefined,
-    });
+        for (const repo of candidates) {
+          if (commitsInspected >= MAX_COMMITS_PER_DETAIL_SYNC) {
+            truncated = true;
+            break;
+          }
 
-    const totals = rows.reduce(
-      (acc, row) => ({
-        additions: acc.additions + row.additions,
-        additionsRaw: acc.additionsRaw + row.additionsRaw,
-        filesExcluded: acc.filesExcluded + row.filesExcluded,
+          // GitHub filters by UTC instant, but the range we want is in local days.
+          // Widen by a day on each side and discard the overhang after converting
+          // each commit to its local date, so boundary commits aren't lost.
+          const listUrl =
+            `${GITHUB_REST}/repos/${repo.full_name}/commits` +
+            `?author=${encodeURIComponent(login)}` +
+            `&since=${shiftDateString(startDate, -1)}T00:00:00Z` +
+            `&until=${shiftDateString(endDate, 1)}T23:59:59Z&per_page=100`;
+
+          const listResponse = await fetch(listUrl, { headers });
+          // 409 = empty repository, 404 = no access. Neither is fatal for the run.
+          if (listResponse.status === 409 || listResponse.status === 404) continue;
+          if (!listResponse.ok) {
+            const text = await listResponse.text();
+            throw new ConvexError(
+              `GitHub REST error (${listResponse.status}): ${text.slice(0, 300)}`,
+            );
+          }
+
+          const commits = await listResponse.json();
+          for (const commit of commits) {
+            if (commitsInspected >= MAX_COMMITS_PER_DETAIL_SYNC) {
+              truncated = true;
+              break;
+            }
+            commitsInspected++;
+
+            // Author date, not committer date — rebases rewrite the latter and
+            // would smear a day's work onto whenever the rebase happened.
+            const authored = commit.commit?.author?.date;
+            if (!authored) continue;
+            const { date, hour } = toLocalParts(authored, offsetMinutes);
+            if (date < startDate || date > endDate) continue;
+
+            const acc = ensure(date);
+            acc.commits++;
+            acc.repos.add(repo.full_name);
+            acc.buckets[bucketForHour(hour)]++;
+
+            // The list endpoint omits diff stats and the file list; one extra
+            // request per commit gets both.
+            const detailResponse = await fetch(
+              `${GITHUB_REST}/repos/${repo.full_name}/commits/${commit.sha}`,
+              { headers },
+            );
+            if (detailResponse.ok) {
+              const detail = await detailResponse.json();
+              const summary = summarizeCommitFiles(detail.files, detail.stats);
+              acc.additions += summary.additions;
+              acc.deletions += summary.deletions;
+              acc.additionsRaw += summary.rawAdditions;
+              acc.deletionsRaw += summary.rawDeletions;
+              acc.filesChanged += summary.filesChanged;
+              acc.filesExcluded += summary.filesExcluded;
+              if (summary.filesTruncated) commitsWithTruncatedFileList++;
+            }
+          }
+        }
+
+        const rows = dateRange(startDate, endDate).map((date) => {
+          const acc = byDate[date];
+          return {
+            date,
+            commits: acc?.commits ?? 0,
+            additions: acc?.additions ?? 0,
+            deletions: acc?.deletions ?? 0,
+            additionsRaw: acc?.additionsRaw ?? 0,
+            deletionsRaw: acc?.deletionsRaw ?? 0,
+            filesChanged: acc?.filesChanged ?? 0,
+            filesExcluded: acc?.filesExcluded ?? 0,
+            reposTouched: acc ? acc.repos.size : 0,
+            commitsByBucket: acc?.buckets ?? { night: 0, morning: 0, afternoon: 0, evening: 0 },
+          };
+        });
+
+        const written = await ctx.runMutation(internal.github.writeDetailDays, { userId, rows });
+
+        const notes = [];
+        if (truncated) {
+          notes.push(
+            `Stopped at the ${MAX_COMMITS_PER_DETAIL_SYNC}-commit cap — the range is only partly detailed.`,
+          );
+        }
+        if (commitsWithTruncatedFileList > 0) {
+          notes.push(
+            `${commitsWithTruncatedFileList} commit(s) exceeded GitHub's ${GITHUB_FILE_LIST_LIMIT}-file listing limit; their line counts are a floor, not a total.`,
+          );
+        }
+        if (offsetMinutes === 0) {
+          notes.push("No timezone offset recorded — times bucketed as UTC.");
+        }
+
+        if (recordLog) {
+          await ctx.runMutation(internal.github.recordSyncRun, {
+            userId,
+            kind: "detailed",
+            startDate,
+            endDate,
+            daysWritten: written,
+            status: "ok",
+            message: notes.length > 0 ? notes.join(" ") : undefined,
+          });
+        }
+
+        const totals = rows.reduce(
+          (acc, row) => ({
+            additions: acc.additions + row.additions,
+            additionsRaw: acc.additionsRaw + row.additionsRaw,
+            filesExcluded: acc.filesExcluded + row.filesExcluded,
+          }),
+          { additions: 0, additionsRaw: 0, filesExcluded: 0 },
+        );
+
+        return {
+          startDate,
+          endDate,
+          daysWritten: written,
+          commitsInspected,
+          truncated,
+          offsetMinutes,
+          ...totals,
+        };
+      },
+      (result) => ({
+        startDate: result.startDate,
+        endDate: result.endDate,
+        records: result.daysWritten,
+        activity: result.commitsInspected || null,
+        unit: "contributions",
+        partial: result.truncated,
       }),
-      { additions: 0, additionsRaw: 0, filesExcluded: 0 },
+      { identity: login },
     );
-
-    return {
-      startDate,
-      endDate,
-      daysWritten: written,
-      commitsInspected,
-      truncated,
-      offsetMinutes,
-      ...totals,
-    };
   },
 });
 
@@ -663,18 +724,5 @@ export const recordSyncRun = internalMutation({
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("syncRuns", { ...args, ranAt: Date.now() });
-  },
-});
-
-// --- reads ---------------------------------------------------------------
-
-export const getSyncHistory = internalQuery({
-  args: { userId: v.id("users") },
-  handler: async (ctx, { userId }) => {
-    return await ctx.db
-      .query("syncRuns")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .order("desc")
-      .take(10);
   },
 });

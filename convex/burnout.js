@@ -26,8 +26,6 @@ const SLEEP_DROP_FOR_MAX_RISK = 2; // hours
 const HOURS_UP_FOR_MAX_RISK = 2; // hours/day increase
 const COMMITS_DOWN_FOR_MAX_RISK = 3; // commits/day decrease
 const NIGHT_SHARE_UP_FOR_MAX_RISK = 0.3; // fraction-of-commits increase
-const DIFFICULTY_UP_FOR_MAX_RISK = 1.5; // 1-5 scale
-const COFFEE_UP_FOR_MAX_RISK = 2; // cups/day increase
 
 // Maps a raw delta to a 0..1 risk contribution. `direction` is +1 when an
 // increase is the risk signal, -1 when a decrease is.
@@ -69,8 +67,6 @@ async function buildWindowRows(ctx, userId, startDate, endDate) {
       hasLog: true,
       codingHours: log.codingHours,
       sleepHours: log.sleepHours,
-      coffeeIntake: log.coffeeIntake,
-      taskDifficulty: log.taskDifficulty,
     });
   }
   for (const gh of github) {
@@ -116,8 +112,6 @@ function windowStats(rows) {
     sleepHours: avg("sleepHours"),
     codingHours: avg("codingHours"),
     commits: avg("commits"),
-    taskDifficulty: avg("taskDifficulty"),
-    coffeeIntake: avg("coffeeIntake"),
     nightShare,
   };
 }
@@ -147,8 +141,11 @@ function emptyResult(sampleSize, reason) {
 // convex/burnoutHistory.js's daily snapshot can compute the same score for
 // every user from a mutation context (no signed-in caller to derive userId
 // from there) without duplicating any of this logic.
-export async function computeBurnoutRisk(ctx, userId) {
-  const today = new Date().toISOString().slice(0, 10);
+export async function computeBurnoutRisk(
+  ctx,
+  userId,
+  today = new Date().toISOString().slice(0, 10),
+) {
   const recentStart = shiftDateString(today, -(WINDOW_DAYS - 1));
   const priorEnd = shiftDateString(recentStart, -1);
   const priorStart = shiftDateString(priorEnd, -(WINDOW_DAYS - 1));
@@ -162,7 +159,10 @@ export async function computeBurnoutRisk(ctx, userId) {
   const prior = windowStats(priorRows);
 
   if (recent.loggedDays < MIN_DAYS_FOR_BURNOUT) {
-    return { ...emptyResult(recent.loggedDays, "insufficient-data"), minDays: MIN_DAYS_FOR_BURNOUT };
+    return {
+      ...emptyResult(recent.loggedDays, "insufficient-data"),
+      minDays: MIN_DAYS_FOR_BURNOUT,
+    };
   }
 
   const components = [
@@ -201,24 +201,6 @@ export async function computeBurnoutRisk(ctx, userId) {
       NIGHT_SHARE_UP_FOR_MAX_RISK,
       1,
       "fraction",
-    ),
-    component(
-      "difficulty",
-      "Task difficulty",
-      recent.taskDifficulty,
-      prior.taskDifficulty,
-      DIFFICULTY_UP_FOR_MAX_RISK,
-      1,
-      "1-5",
-    ),
-    component(
-      "coffee",
-      "Coffee intake",
-      recent.coffeeIntake,
-      prior.coffeeIntake,
-      COFFEE_UP_FOR_MAX_RISK,
-      1,
-      "cups/day",
     ),
   ];
 

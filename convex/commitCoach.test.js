@@ -141,7 +141,9 @@ describe("getCommitMessageFeedback", () => {
       "fetch",
       fetchRouter({
         repos: [repo("octocat/repo")],
-        commitsByRepo: { "octocat/repo": [commit("fix bug\n\nDetailed explanation nobody reads.")] },
+        commitsByRepo: {
+          "octocat/repo": [commit("fix bug\n\nDetailed explanation nobody reads.")],
+        },
       }),
     );
 

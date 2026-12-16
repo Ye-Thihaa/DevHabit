@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/dashboard/card";
 import { api } from "@convex/_generated/api";
+import { formatCodingDuration } from "@/lib/time";
+import { ConnectionHealthStatus } from "./connection-health-status";
 
 export function WakatimeSyncCard() {
   const user = useQuery(api.users.getCurrentUser);
@@ -35,9 +37,9 @@ export function WakatimeSyncCard() {
     setResult(null);
     setError(null);
     try {
-      const res = await syncRecent({ days: 30 });
+      const res = await syncRecent({ days: 30, recordLog: false });
       setResult(
-        `Wrote ${res.daysWritten} day(s) — ${res.totalCodingHours.toFixed(1)}h logged, ${res.startDate} → ${res.endDate}.`,
+        `Synced ${res.daysWritten} calendar day(s) — ${formatCodingDuration(res.totalCodingHours)} recorded, ${res.startDate} → ${res.endDate}.${res.totalCodingHours === 0 ? " WakaTime has not reported activity in this range yet." : ""}`,
       );
     } catch (err) {
       setError(err instanceof ConvexError ? (err.data as string) : "Sync failed.");
@@ -48,10 +50,13 @@ export function WakatimeSyncCard() {
 
   return (
     <Card
-      title="WakaTime ingestion"
+      title="WakaTime sync"
       description="Measured coding time from your editor, pulled with your own WakaTime OAuth token."
       icon={Timer}
     >
+      <div className="mb-4">
+        <ConnectionHealthStatus provider="wakatime" busy={busy} showSyncLink={false} />
+      </div>
       {user === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : !user?.wakatimeApiKey ? (
@@ -81,7 +86,11 @@ export function WakatimeSyncCard() {
             {busy && <Loader2 className="size-4 animate-spin" />}
             {busy ? "Syncing…" : "Sync last 30 days"}
           </Button>
-          {result && <p className="font-mono text-xs text-success">{result}</p>}
+          {result && (
+            <p role="status" className="text-sm text-success">
+              {result}
+            </p>
+          )}
           {error && <p className="font-mono text-xs text-destructive">{error}</p>}
           <p className="text-xs text-muted-foreground">
             Get a personal OAuth token from{" "}
