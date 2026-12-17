@@ -2,16 +2,62 @@ import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { configureConnection } from "./lib/connectionHealth";
+import { validateOffset } from "./lib/localDay";
 
 // The signed-in user's own profile, or null if not signed in. githubUsername
 // is normally populated automatically on first GitHub sign-in (see
 // convex/auth.ts); this just reads whatever is on the user record.
 export const getCurrentUser = query({
   args: {},
+  returns: v.union(
+    v.null(),
+    v.object({
+      _id: v.id("users"),
+      name: v.optional(v.string()),
+      image: v.optional(v.string()),
+      email: v.optional(v.string()),
+      githubUsername: v.optional(v.string()),
+      leetcodeUsername: v.optional(v.string()),
+      timezoneOffsetMinutes: v.optional(v.number()),
+      goals: v.optional(
+        v.object({
+          codingHours: v.optional(v.number()),
+          sleepHours: v.optional(v.number()),
+          commits: v.optional(v.number()),
+        }),
+      ),
+      hasWakatime: v.boolean(),
+      wakatimeLastFour: v.union(v.string(), v.null()),
+    }),
+  ),
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
-    return await ctx.db.get(userId);
+    const user = await ctx.db.get(userId);
+    if (!user) return null;
+    const {
+      _id,
+      name,
+      image,
+      email,
+      githubUsername,
+      leetcodeUsername,
+      timezoneOffsetMinutes,
+      goals,
+      wakatimeApiKey,
+    } = user;
+    return {
+      _id,
+      name,
+      image,
+      email,
+      githubUsername,
+      leetcodeUsername,
+      timezoneOffsetMinutes,
+      goals,
+      hasWakatime: Boolean(wakatimeApiKey),
+      wakatimeLastFour: wakatimeApiKey?.length > 4 ? wakatimeApiKey.slice(-4) : null,
+    };
   },
 });
 
@@ -144,10 +190,7 @@ export const setTimezoneOffset = mutation({
     if (!userId) {
       throw new ConvexError("Not signed in");
     }
-    // Real offsets span UTC-12:00 to UTC+14:00.
-    if (timezoneOffsetMinutes < -720 || timezoneOffsetMinutes > 840) {
-      throw new ConvexError("Timezone offset out of range");
-    }
+    validateOffset(timezoneOffsetMinutes);
     await ctx.db.patch(userId, { timezoneOffsetMinutes });
   },
 });

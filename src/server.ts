@@ -107,7 +107,7 @@ function renderOAuthPopupCallback(requestUrl: URL): Response {
         var fallback = ${serializedFallback};
         if (window.opener && !window.opener.closed) {
           try {
-            window.opener.postMessage(payload, "*");
+            window.opener.postMessage(payload, window.location.origin);
           } catch (e) {}
           window.close();
         } else {

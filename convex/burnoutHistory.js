@@ -16,7 +16,7 @@ export const snapshotAllUsers = internalMutation({
 
     let written = 0;
     for (const user of users) {
-      const risk = await computeBurnoutRisk(ctx, user._id);
+      const risk = await computeBurnoutRisk(ctx, user._id, today, { includeSeeded: false });
       // Skip users the score itself declines to rate (not enough logged
       // days) — a null-score row would just be noise in the chart/matrix.
       if (risk.score === null) continue;
@@ -36,7 +36,7 @@ export const snapshotAllUsers = internalMutation({
       };
 
       if (existing) {
-        await ctx.db.patch(existing._id, row);
+        await ctx.db.replace(existing._id, row);
       } else {
         await ctx.db.insert("burnoutHistory", row);
       }

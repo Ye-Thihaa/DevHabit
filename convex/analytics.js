@@ -1,6 +1,7 @@
 import { query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { localDay } from "./lib/localDay";
 import { ALL_FIELDS, FIELD_BY_KEY, SELF_FIELDS, isKnownField } from "./lib/fields.js";
 import {
   dateRange,
@@ -26,12 +27,8 @@ async function requireUserId(ctx) {
   return userId;
 }
 
-// Joins both source tables into one row per date, with a per-row record of
-// which layers actually contributed.
-// Exported so convex/teams.js can reuse the exact same join for a team
-// member's userId (the PM overview needs the same commits/coding-hours
-// totals this file already computes for the individual dashboard) instead
-// of duplicating the join logic.
+// Filter each source independently so a synthetic measurement cannot override
+// real data on a mixed date, and real measurements survive a synthetic log.
 export async function buildDataset(ctx, userId, startDate, endDate, { includeSeeded = true } = {}) {
   const logsQuery = ctx.db
     .query("dailyLogs")
@@ -77,20 +74,23 @@ export async function buildDataset(ctx, userId, startDate, endDate, { includeSee
     leetcodeQuery.collect(),
   ]);
 
-  const usableLogs = includeSeeded ? logs : logs.filter((l) => l.isSeeded !== true);
-
-  const logByDate = new Map(usableLogs.map((l) => [l.date, l]));
-  const ghByDate = new Map(github.map((g) => [g.date, g]));
-  const wtByDate = new Map(wakatime.map((w) => [w.date, w]));
-  const bhByDate = new Map(burnout.map((b) => [b.date, b]));
-  const lcByDate = new Map(leetcode.map((l) => [l.date, l]));
+  const byDate = (rows) =>
+    new Map(rows.filter((row) => includeSeeded || !row.isSeeded).map((row) => [row.date, row]));
+  const logByDate = byDate(logs);
+  const ghByDate = byDate(github);
+  const wtByDate = byDate(wakatime);
+  const bhByDate = byDate(burnout);
+  const lcByDate = byDate(leetcode);
+  const cleanDelta = (lc) => lc?.daysSincePrevious === 1 && typeof lc.solvedToday === "number";
 
   // burnoutHistory isn't part of the union that defines which dates get a
   // row — it only ever has a row for a date that already has other data
   // (the snapshot requires MIN_DAYS_FOR_BURNOUT recent logged days to exist
   // at all), so it just rides along on dates the other sources already
   // produced.
-  const dates = [...new Set([...logByDate.keys(), ...ghByDate.keys(), ...wtByDate.keys()])].sort();
+  const days = new Set([...logByDate.keys(), ...ghByDate.keys(), ...wtByDate.keys()]);
+  for (const [date, lc] of lcByDate) if (cleanDelta(lc)) days.add(date);
+  const dates = [...days].sort();
 
   return dates.map((date) => {
     const log = logByDate.get(date);
@@ -142,7 +142,7 @@ export async function buildDataset(ctx, userId, startDate, endDate, { includeSee
     // (daysSincePrevious === 1). A multi-day gap's delta describes several
     // days at once and cannot be attributed to this one, so it is left as a
     // miss and self-reported takes over — exactly like a WakaTime zero.
-    const leetcodeIsClean = lc && lc.daysSincePrevious === 1 && typeof lc.solvedToday === "number";
+    const leetcodeIsClean = cleanDelta(lc);
     row.problemsSolvedSource = leetcodeIsClean ? "leetcode" : log ? "self" : null;
     if (row.problemsSolvedSource === "leetcode") {
       row.problemsSolved = lc.solvedToday;
@@ -152,7 +152,7 @@ export async function buildDataset(ctx, userId, startDate, endDate, { includeSee
     row.hasGithub = Boolean(gh);
     row.hasWakatime = Boolean(wt);
     row.hasLeetcode = Boolean(lc);
-    row.isSeeded = log?.isSeeded === true;
+    row.isSeeded = [log, gh, wt, bh, lc].some((source) => source?.isSeeded === true);
     row.githubDetailLevel = gh?.detailLevel ?? null;
 
     return row;
@@ -184,7 +184,8 @@ export const getTodaySnapshot = query({
     const userId = await requireUserId(ctx);
     if (!userId) return null;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const user = await ctx.db.get(userId);
+    const today = localDay(user?.timezoneOffsetMinutes);
     const referenceStart = shiftDateString(today, -REFERENCE_WINDOW_DAYS);
     const referenceEnd = shiftDateString(today, -1);
 
@@ -206,7 +207,6 @@ export const getTodaySnapshot = query({
     // A goal the user set outranks their own average: once someone states
     // what they're aiming for, "vs. what you usually do" stops being the
     // question they're asking.
-    const user = await ctx.db.get(userId);
     const goalHours = user?.goals?.codingHours ?? null;
 
     const referenceKind =
@@ -609,7 +609,7 @@ export const getSummaryStats = query({
     const userId = await requireUserId(ctx);
     if (!userId) return null;
 
-    const endDate = new Date().toISOString().slice(0, 10);
+    const endDate = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
     const startDate = shiftDateString(endDate, -(Math.max(days, 1) - 1));
     const data = await buildDataset(ctx, userId, startDate, endDate, { includeSeeded: true });
 

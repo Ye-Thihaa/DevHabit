@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { FIELD_BY_KEY, SELF_FIELDS } from "./lib/fields.js";
+import { localDay } from "./lib/localDay";
 
 // The self-reported layer. Commit counts used to live here as a typed-in
 // number; they are measured now and live in githubDaily, written only by
@@ -29,11 +30,15 @@ function assertValidRanges(fields) {
   }
 }
 
-function assertValidDate(date) {
+function assertValidDate(date, offset) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new ConvexError("Date must be in YYYY-MM-DD format");
   }
-  const today = new Date().toISOString().slice(0, 10);
+  const parsed = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new ConvexError("Enter a valid calendar date");
+  }
+  const today = localDay(offset);
   if (date > today) {
     throw new ConvexError("Cannot log a day that hasn't happened yet");
   }
@@ -64,12 +69,20 @@ const selfReportedArgs = {
 export const saveDailyLog = mutation({
   args: {
     date: v.string(),
+    timezoneOffsetMinutes: v.optional(v.number()),
     ...selfReportedArgs,
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { timezoneOffsetMinutes, ...args }) => {
     const userId = await requireUserId(ctx);
-    assertValidDate(args.date);
+    const user = await ctx.db.get(userId);
+    assertValidDate(args.date, timezoneOffsetMinutes ?? user?.timezoneOffsetMinutes);
     assertValidRanges(args);
+    if (
+      timezoneOffsetMinutes !== undefined &&
+      timezoneOffsetMinutes !== user?.timezoneOffsetMinutes
+    ) {
+      await ctx.db.patch(userId, { timezoneOffsetMinutes });
+    }
 
     const existing = await ctx.db
       .query("dailyLogs")
@@ -77,8 +90,10 @@ export const saveDailyLog = mutation({
       .unique();
 
     if (existing) {
-      // An edited row is no longer synthetic, whatever it started as.
-      await ctx.db.patch(existing._id, { ...args, isSeeded: false, updatedAt: Date.now() });
+      // Hidden optional fields on a seeded day must never become real by accident.
+      const row = { ...args, isSeeded: false, updatedAt: Date.now() };
+      if (existing.isSeeded) await ctx.db.replace(existing._id, { userId, ...row });
+      else await ctx.db.patch(existing._id, row);
       return { logId: existing._id, created: false };
     }
 
@@ -112,7 +127,11 @@ export const updateDailyLog = mutation({
       throw new ConvexError("Not authorized to modify this log");
     }
 
-    await ctx.db.patch(logId, { ...updates, isSeeded: false, updatedAt: Date.now() });
+    // A partial edit cannot certify the untouched synthetic fields.
+    const stillSeeded =
+      existing.isSeeded === true &&
+      SELF_FIELDS.some((key) => existing[key] !== undefined && updates[key] === undefined);
+    await ctx.db.patch(logId, { ...updates, isSeeded: stillSeeded, updatedAt: Date.now() });
     return logId;
   },
 });

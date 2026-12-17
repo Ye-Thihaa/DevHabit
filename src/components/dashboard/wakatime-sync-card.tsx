@@ -59,7 +59,7 @@ export function WakatimeSyncCard() {
       </div>
       {user === undefined ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : !user?.wakatimeApiKey ? (
+      ) : !user?.hasWakatime ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">
             <Label htmlFor="wakatime-key">WakaTime OAuth access token</Label>
@@ -107,7 +107,7 @@ export function WakatimeSyncCard() {
           </p>
         </div>
       )}
-      {error && !user?.wakatimeApiKey && (
+      {error && !user?.hasWakatime && (
         <p className="mt-2 font-mono text-xs text-destructive">{error}</p>
       )}
     </Card>

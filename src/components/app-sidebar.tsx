@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
-import { useAuthActions } from "@/lib/auth";
+import { useAuthActions } from "@/lib/auth-hooks";
 import {
   Activity,
   BarChart3,

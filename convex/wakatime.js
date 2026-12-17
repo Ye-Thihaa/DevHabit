@@ -1,6 +1,6 @@
 import { action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { withConnectionHealth } from "./lib/connectionHealth";
 
@@ -76,21 +76,25 @@ async function fetchDurationBlocks(accessToken, date) {
   }
 }
 
-async function resolveUser(ctx) {
-  const userId = await getAuthUserId(ctx);
-  if (!userId) throw new ConvexError("Not signed in");
+export const currentCredentials = internalQuery({
+  args: {},
+  returns: v.object({ userId: v.id("users"), accessToken: v.string(), revision: v.number() }),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new ConvexError("Not signed in");
 
-  const user = await ctx.runQuery(api.users.getCurrentUser);
-  if (!user) throw new ConvexError("User not found");
-  if (!user.wakatimeApiKey) {
-    throw new ConvexError("Add a WakaTime OAuth access token before syncing");
-  }
-  return {
-    userId,
-    accessToken: user.wakatimeApiKey,
-    revision: user.connectionRevisions?.wakatime ?? 0,
-  };
-}
+    const user = await ctx.db.get(userId);
+    if (!user) throw new ConvexError("User not found");
+    if (!user.wakatimeApiKey) {
+      throw new ConvexError("Add a WakaTime OAuth access token before syncing");
+    }
+    return {
+      userId,
+      accessToken: user.wakatimeApiKey,
+      revision: user.connectionRevisions?.wakatime ?? 0,
+    };
+  },
+});
 
 // Shared by the user-triggered action below and the cron-triggered bulk sync
 // in syncAllConnectedUsers, so "click the button" and "runs automatically"
@@ -201,7 +205,10 @@ export const syncRecent = action({
     recordLog: v.optional(v.boolean()),
   },
   handler: async (ctx, { days = 30, recordLog = true }) => {
-    const { userId, accessToken, revision } = await resolveUser(ctx);
+    const { userId, accessToken, revision } = await ctx.runQuery(
+      internal.wakatime.currentCredentials,
+      {},
+    );
     return performSync(ctx, userId, accessToken, days, recordLog, revision);
   },
 });
@@ -266,7 +273,9 @@ export const writeWakatimeDays = internalMutation({
         .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", row.date))
         .unique();
 
-      if (existing) {
+      if (existing?.isSeeded) {
+        await ctx.db.replace(existing._id, { userId, ...row, fetchedAt: Date.now() });
+      } else if (existing) {
         await ctx.db.patch(existing._id, { ...row, fetchedAt: Date.now() });
       } else {
         await ctx.db.insert("wakatimeDaily", { userId, ...row, fetchedAt: Date.now() });

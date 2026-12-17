@@ -1,30 +1,17 @@
 import {
-  ConvexAuthProvider,
-  useAuthActions as useRealAuthActions,
-  useConvexAuth as useRealConvexAuth,
-} from "@convex-dev/auth/react";
+  LocalAuthStateContext,
+  AuthActionsOverrideContext,
+  isEmbeddedInIframe,
+  type AuthActions,
+  type AuthState,
+} from "./auth-hooks";
+import { ConvexAuthProvider, useAuthActions as useRealAuthActions } from "@convex-dev/auth/react";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import type { FunctionReference } from "convex/server";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 const AUTH_STORAGE_KEY = "devhabit:local-auth";
 const CONVEX_VERIFIER_KEY = "__convexAuthOAuthVerifier";
-
-type AuthState = {
-  isLoading: boolean;
-  isAuthenticated: boolean;
-};
-
-type AuthActions = ReturnType<typeof useRealAuthActions>;
 
 type SafeStorage = {
   getItem: (key: string) => string | null;
@@ -37,23 +24,6 @@ type ConvexSignInResult = {
   verifier?: string;
   tokens?: { token: string; refreshToken: string } | null;
 };
-
-const LocalAuthStateContext = createContext<AuthState | null>(null);
-const AuthActionsOverrideContext = createContext<AuthActions | null>(null);
-
-export function hasConvexUrl(): boolean {
-  const url = import.meta.env.VITE_CONVEX_URL;
-  return typeof url === "string" && url.trim().length > 0;
-}
-
-export function isEmbeddedInIframe(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.self !== window.top;
-  } catch {
-    return true;
-  }
-}
 
 function createSafeStorage(): SafeStorage {
   const memory = new Map<string, string>();
@@ -88,23 +58,6 @@ function createSafeStorage(): SafeStorage {
 
 function escapeNamespace(namespace: string): string {
   return namespace.replace(/[^a-zA-Z0-9]/g, "");
-}
-
-function isTrustedCallbackOrigin(origin: string): boolean {
-  if (typeof window === "undefined") return false;
-  if (origin === window.location.origin) return true;
-  try {
-    const parsed = new URL(origin);
-    if (parsed.protocol === "https:" && parsed.hostname.endsWith(".run.app")) {
-      return true;
-    }
-    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
 }
 
 function normalizeSignInParams(
@@ -269,7 +222,7 @@ function RemoteIframeAuthBridge({
         };
 
         const onMessage = (event: MessageEvent) => {
-          if (settled || !isTrustedCallbackOrigin(event.origin)) return;
+          if (settled || event.origin !== window.location.origin || event.source !== popup) return;
           const data = event.data as
             { type?: string; code?: unknown; error?: unknown } | null | undefined;
           if (!data || typeof data !== "object") return;
@@ -387,22 +340,4 @@ function LocalConvexAuthProvider({
       </AuthActionsOverrideContext.Provider>
     </LocalAuthStateContext.Provider>
   );
-}
-
-export function useConvexAuth(): AuthState {
-  const local = useContext(LocalAuthStateContext);
-  if (local !== null) {
-    return local;
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealConvexAuth();
-}
-
-export function useAuthActions(): AuthActions {
-  const override = useContext(AuthActionsOverrideContext);
-  if (override !== null) {
-    return override;
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealAuthActions();
 }

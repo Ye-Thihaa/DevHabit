@@ -28,6 +28,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("createTeam", () => {
@@ -156,6 +157,8 @@ describe("invite + accept flow", () => {
   });
 
   test("sendInviteEmail falls back to returning the join link when no RESEND_API_KEY is set", async () => {
+    vi.stubEnv("SITE_URL", "https://devhabit.example/");
+    vi.stubEnv("RESEND_API_KEY", "");
     const t = convexTest(schema);
     const pmId = await makeUser(t);
     const asPm = await signInAs(t, pmId);
@@ -172,8 +175,31 @@ describe("invite + accept flow", () => {
     });
     expect(result).toMatchObject({
       sent: false,
-      joinUrl: "https://example.com/join-team?token=abc",
+      joinUrl: `https://devhabit.example/join-team?token=${inviteToken}`,
     });
+  });
+
+  test("email only contains the configured destination and escaped team name", async () => {
+    vi.stubEnv("SITE_URL", "https://devhabit.example");
+    vi.stubEnv("RESEND_API_KEY", "test");
+    const send = vi.fn().mockResolvedValue(jsonResponse({}));
+    vi.stubGlobal("fetch", send);
+    const t = convexTest(schema);
+    const pm = await signInAs(t, await makeUser(t));
+    const { teamId } = await pm.mutation(api.teams.createTeam, { name: "<b>Rocket</b>" });
+    const { inviteToken } = await pm.mutation(api.teams.inviteMember, {
+      teamId,
+      email: "dev@example.com",
+    });
+    await pm.action(api.teams.sendInviteEmail, {
+      teamId,
+      inviteToken,
+      joinUrl: "https://other.example/",
+    });
+    const { html } = JSON.parse(send.mock.calls[0][1].body);
+    expect(html).toContain("&lt;b&gt;Rocket&lt;/b&gt;");
+    expect(html).toContain(`href="https://devhabit.example/join-team?token=${inviteToken}"`);
+    expect(html).not.toContain("other.example");
   });
 });
 
@@ -225,7 +251,48 @@ describe("getTeamOverview — privacy boundary", () => {
 
     const memberRow = overview.members.find((m) => m.email === "dev@example.com");
     expect(memberRow.commits).toBe(28); // 7-day overview window × 4 commits/day
+    expect(memberRow.codingHours).toBe(0);
+    expect(memberRow.hasMeasuredTime).toBe(false);
     expect(["low", "moderate", "high", null]).toContain(memberRow.burnoutLevel);
+  });
+
+  test("manual logs, zero activity, migrated and seeded rows do not count as measured activity", async () => {
+    const t = convexTest(schema);
+    const userId = await makeUser(t);
+    const pm = await signInAs(t, userId);
+    const { teamId } = await pm.mutation(api.teams.createTeam, { name: "Rocket" });
+    await t.run(async (ctx) => {
+      for (const i of [0, 1, 2]) {
+        const date = shiftDateString(TODAY, -i);
+        await ctx.db.insert("dailyLogs", { userId, date, sleepHours: 8, codingHours: 4 });
+        await ctx.db.insert("wakatimeDaily", {
+          userId,
+          date,
+          codingSeconds: i === 1 ? 3600 : 0,
+          isSeeded: i === 1,
+          fetchedAt: 0,
+        });
+        await ctx.db.insert("githubDaily", {
+          userId,
+          date,
+          commits: i,
+          reviews: i,
+          issuesOpened: 0,
+          pullRequestsOpened: 0,
+          isSeeded: i === 1,
+          detailLevel: i === 2 ? "migrated" : "calendar",
+          fetchedAt: 0,
+        });
+      }
+    });
+    const result = await pm.query(api.teams.getTeamOverview, { teamId });
+    expect(result.members[0]).toMatchObject({
+      codingHours: 0,
+      daysActive: 0,
+      commits: 0,
+      reviews: 0,
+      hasMeasuredTime: false,
+    });
   });
 
   test("scopes coding hours to the linked repo's WakaTime project once one is linked", async () => {
@@ -267,6 +334,7 @@ describe("getTeamOverview — privacy boundary", () => {
     const beforeLink = await asPm.query(api.teams.getTeamOverview, { teamId });
     const before = beforeLink.members.find((m) => m.email === "dev@example.com");
     expect(before.codingHoursScope).toBe("all");
+    expect(before.daysActive).toBe(3);
     expect(before.codingHours).toBeCloseTo(6, 5); // 3 days × 7200s total
 
     await asPm.action(api.teams.linkGithubRepo, { teamId, ownerRepo: "acme/widgets" });
@@ -305,6 +373,37 @@ describe("getTeamOverview — privacy boundary", () => {
 });
 
 describe("GitHub repo linking", () => {
+  test.each([
+    ["42", true],
+    ["43", false],
+    [null, false],
+  ])("creation requires verified token owner %s", async (providerAccountId, permitted) => {
+    const t = convexTest(schema);
+    const userId = await makeUser(t, { githubUsername: "owner" });
+    const pm = await signInAs(t, userId);
+    if (providerAccountId)
+      await t.run((ctx) =>
+        ctx.db.insert("authAccounts", { userId, provider: "github", providerAccountId }),
+      );
+    const { teamId } = await pm.mutation(api.teams.createTeam, { name: "Rocket" });
+    vi.stubEnv("GITHUB_TOKEN", "fake");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: 42, login: "owner" }))
+      .mockResolvedValueOnce(jsonResponse({ full_name: "owner/widgets" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = pm.action(api.teams.createGithubRepo, { teamId, name: "widgets" });
+    if (permitted) {
+      await expect(result).resolves.toEqual({ fullName: "owner/widgets" });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.github.com/user/repos",
+        expect.objectContaining({ method: "POST" }),
+      );
+    } else {
+      await expect(result).rejects.toThrow(ConvexError);
+      expect(fetchMock).toHaveBeenCalledTimes(providerAccountId ? 1 : 0);
+    }
+  });
   test.each([
     " https://github.com/Ye-Thihaa/DevHabit.git ",
     "https://github.com/Ye-Thihaa/DevHabit/",

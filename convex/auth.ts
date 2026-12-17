@@ -1,5 +1,6 @@
 import GitHub from "@auth/core/providers/github";
 import { convexAuth } from "@convex-dev/auth/server";
+import { authRedirect } from "./lib/siteUrl";
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
@@ -21,31 +22,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   ],
   callbacks: {
     async redirect({ redirectTo }) {
-      const siteUrl = (process.env.SITE_URL ?? "").replace(/\/$/, "");
-      if (redirectTo.startsWith("/") || redirectTo.startsWith("?")) {
-        return `${siteUrl}${redirectTo}`;
-      }
-      if (
-        siteUrl &&
-        (redirectTo === siteUrl ||
-          redirectTo.startsWith(`${siteUrl}/`) ||
-          redirectTo.startsWith(`${siteUrl}?`))
-      ) {
-        return redirectTo;
-      }
-      try {
-        const parsed = new URL(redirectTo);
-        const isCallbackPath =
-          parsed.pathname === "/auth/callback" || parsed.pathname === "/auth/callback/";
-        const isPreviewHost =
-          parsed.protocol === "https:" &&
-          (parsed.hostname.endsWith(".run.app") || parsed.hostname.endsWith(".vercel.app"));
-        const isLocalHost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
-        if (isCallbackPath && (isPreviewHost || isLocalHost)) return redirectTo;
-      } catch {
-        // Fall through to rejection below.
-      }
-      throw new Error(`Invalid redirectTo URL: ${redirectTo}`);
+      return authRedirect(redirectTo);
     },
     async afterUserCreatedOrUpdated(ctx, { userId, profile }) {
       const githubUsername = profile.githubUsername;

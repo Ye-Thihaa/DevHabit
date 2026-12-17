@@ -145,18 +145,17 @@ function InviteMemberCard({ teamId }: { teamId: string }) {
     setJoinLink(null);
     try {
       const { inviteToken } = await inviteMember({ teamId: teamId as never, email: email.trim() });
-      const joinUrl = `${window.location.origin}/join-team?token=${inviteToken}`;
-      const result = await sendInviteEmail({ teamId: teamId as never, inviteToken, joinUrl });
+      const result = await sendInviteEmail({ teamId: teamId as never, inviteToken });
       setEmail("");
       if (result.sent) {
         setStatus({ kind: "success", message: `Invite emailed to ${email.trim()}.` });
       } else {
         // No RESEND_API_KEY configured on this deployment — hand the PM the
         // link directly rather than pretending an email went out.
-        setJoinLink(joinUrl);
+        setJoinLink(new URL(result.joinUrl, window.location.origin).href);
         setStatus({
           kind: "success",
-          message: "Invite created. Email sending isn't configured yet — share this link directly:",
+          message: "Invite created. Email wasn't sent. Share this link directly.",
         });
       }
     } catch (err) {
@@ -255,7 +254,7 @@ function TeamGithubRepoCard({
   return (
     <Card
       title="GitHub repository"
-      description="Uses this deployment's shared GITHUB_TOKEN — a created repo belongs to that token's account, not literally to you."
+      description="Link an existing repository. Only the connected GitHub account owner can create one here."
       icon={Github}
     >
       {currentRepo && (
@@ -453,6 +452,7 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
                   githubLogin: string | null;
                   commits: number;
                   codingHours: number;
+                  hasMeasuredTime: boolean;
                   codingHoursScope: "repo" | "all";
                   reviews: number;
                   daysActive: number;
@@ -461,7 +461,13 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
                   <tr key={m.githubLogin ?? m.email} className="border-t border-border">
                     <td className="py-2 pr-4">{m.githubLogin ?? m.email}</td>
                     <td className="py-2 pr-4 font-mono">{m.commits}</td>
-                    <td className="py-2 pr-4 font-mono">{m.codingHours.toFixed(1)}h</td>
+                    <td className="py-2 pr-4 font-mono">
+                      {m.hasMeasuredTime ? (
+                        `${m.codingHours.toFixed(1)}h`
+                      ) : (
+                        <span aria-label="No measured time">—</span>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 font-mono">{m.reviews}</td>
                     <td className="py-2 pr-4 font-mono">
                       {m.daysActive}/{overview.windowDays}

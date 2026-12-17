@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { isEmbeddedInIframe, useAuthActions, useConvexAuth } from "@/lib/auth";
+import { isEmbeddedInIframe, useAuthActions, useConvexAuth } from "@/lib/auth-hooks";
 import { AlertCircle, Github, Loader2, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";

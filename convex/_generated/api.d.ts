@@ -30,6 +30,8 @@ import type * as lib_email from "../lib/email.js";
 import type * as lib_fields from "../lib/fields.js";
 import type * as lib_githubRepo from "../lib/githubRepo.js";
 import type * as lib_llm from "../lib/llm.js";
+import type * as lib_localDay from "../lib/localDay.js";
+import type * as lib_siteUrl from "../lib/siteUrl.js";
 import type * as lib_stats from "../lib/stats.js";
 import type * as lib_thresholds from "../lib/thresholds.js";
 import type * as maintenance from "../maintenance.js";
@@ -74,6 +76,8 @@ declare const fullApi: ApiFromModules<{
   "lib/fields": typeof lib_fields;
   "lib/githubRepo": typeof lib_githubRepo;
   "lib/llm": typeof lib_llm;
+  "lib/localDay": typeof lib_localDay;
+  "lib/siteUrl": typeof lib_siteUrl;
   "lib/stats": typeof lib_stats;
   "lib/thresholds": typeof lib_thresholds;
   maintenance: typeof maintenance;

@@ -2,6 +2,7 @@ import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { shiftDateString } from "./lib/stats.js";
+import { localDay } from "./lib/localDay";
 
 // Consistency, not volume. Every other statistic in the app degrades quietly
 // when logging stops — correlations lose pairs, the burnout window empties,
@@ -12,10 +13,6 @@ import { shiftDateString } from "./lib/stats.js";
 // the exact opposite of what this measures.
 
 const DEFAULT_CALENDAR_DAYS = 182;
-
-function todayString() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 // Longest run of consecutive dates in a set, and the run ending at `endDate`.
 export function streaksFrom(loggedDates, today) {
@@ -55,7 +52,7 @@ export const getLoggingStreak = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    const today = todayString();
+    const today = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
     const calendarStart = shiftDateString(today, -(calendarDays - 1));
 
     // The whole history, because the longest streak may predate the calendar

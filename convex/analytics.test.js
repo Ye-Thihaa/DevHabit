@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { shiftDateString } from "./lib/stats.js";
 
@@ -13,6 +13,118 @@ async function makeUser(t) {
 }
 
 const TODAY = new Date().toISOString().slice(0, 10);
+
+describe("measurement provenance", () => {
+  test("filters each source separately on mixed dates and retains clean LeetCode-only days", async () => {
+    const t = convexTest(schema);
+    const userId = await makeUser(t);
+    const user = await signInAs(t, userId);
+    const previous = shiftDateString(TODAY, -1);
+    const earlier = shiftDateString(TODAY, -2);
+    const seeded = { userId, date: TODAY, isSeeded: true, fetchedAt: 0 };
+    const solved = {
+      totalSolved: 10,
+      easySolved: 10,
+      mediumSolved: 0,
+      hardSolved: 0,
+      solvedToday: 2,
+      daysSincePrevious: 1,
+    };
+    await t.run(async (ctx) => {
+      await ctx.db.insert("dailyLogs", { userId, date: TODAY, codingHours: 2, sleepHours: 8 });
+      await ctx.db.insert("githubDaily", {
+        ...seeded,
+        commits: 20,
+        reviews: 7,
+        issuesOpened: 2,
+        pullRequestsOpened: 5,
+        detailLevel: "detailed",
+        additions: 99,
+      });
+      await ctx.db.insert("wakatimeDaily", {
+        ...seeded,
+        codingSeconds: 18000,
+        longestSessionMinutes: 150,
+      });
+      await ctx.db.insert("burnoutHistory", {
+        userId,
+        date: TODAY,
+        isSeeded: true,
+        score: 75,
+        level: "high",
+        sampleSize: 14,
+        ranAt: 0,
+      });
+      await ctx.db.insert("leetcodeDaily", { ...seeded, ...solved });
+      await ctx.db.insert("leetcodeDaily", { ...solved, userId, date: previous, fetchedAt: 0 });
+      await ctx.db.insert("dailyLogs", { userId, date: earlier, isSeeded: true, sleepHours: 4 });
+      await ctx.db.insert("wakatimeDaily", {
+        userId,
+        date: earlier,
+        codingSeconds: 3600,
+        fetchedAt: 0,
+      });
+    });
+    const read = () => user.query(api.analytics.getDataset, { includeSeeded: false });
+    const demo = await user.query(api.analytics.getDataset, {});
+    expect(demo.at(-1)).toMatchObject({ isSeeded: true, codingHours: 5, commits: 20 });
+    const rows = await read();
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ date: earlier, codingHours: 1, hasSelfReported: false });
+    expect(rows[1]).toMatchObject({
+      date: previous,
+      problemsSolved: 2,
+      problemsSolvedSource: "leetcode",
+    });
+    expect(rows[2]).toMatchObject({
+      date: TODAY,
+      codingHours: 2,
+      hasGithub: false,
+      hasWakatime: false,
+      hasLeetcode: false,
+      burnoutScore: null,
+      isSeeded: false,
+    });
+    expect((await user.query(api.analytics.getTodaySnapshot, {})).codingHours).toBe(2);
+    await t.mutation(internal.github.writeCalendarDays, {
+      userId,
+      rows: [{ date: TODAY, commits: 3, reviews: 1, issuesOpened: 0, pullRequestsOpened: 0 }],
+    });
+    await t.mutation(internal.wakatime.writeWakatimeDays, {
+      userId,
+      rows: [{ date: TODAY, codingSeconds: 10800, projects: [], languages: [] }],
+    });
+    expect((await read()).at(-1)).toMatchObject({
+      commits: 3,
+      additions: null,
+      githubDetailLevel: "calendar",
+      codingHours: 3,
+      longestSessionMinutes: null,
+    });
+  });
+
+  test("a real LeetCode sync never subtracts a synthetic baseline", async () => {
+    const t = convexTest(schema);
+    const userId = await makeUser(t);
+    const totals = { userId, totalSolved: 10, easySolved: 10, mediumSolved: 0, hardSolved: 0 };
+    await t.run(async (ctx) => {
+      for (const date of [TODAY, shiftDateString(TODAY, -1)]) {
+        await ctx.db.insert("leetcodeDaily", {
+          ...totals,
+          date,
+          isSeeded: true,
+          fetchedAt: 0,
+          solvedToday: 4,
+          daysSincePrevious: 1,
+        });
+      }
+    });
+    const result = await t.mutation(internal.leetcode.writeSnapshot, { ...totals, date: TODAY });
+    expect(result.solvedToday).toBeUndefined();
+    const user = await signInAs(t, userId);
+    expect(await user.query(api.analytics.getDataset, { includeSeeded: false })).toEqual([]);
+  });
+});
 
 describe("buildDataset coding-hours priority", () => {
   test("WakaTime's measured hours override the self-reported figure for the same day", async () => {

@@ -34,7 +34,7 @@ function normalize(delta, span, direction) {
   return Math.max(0, Math.min(1, risk));
 }
 
-async function buildWindowRows(ctx, userId, startDate, endDate) {
+async function buildWindowRows(ctx, userId, startDate, endDate, includeSeeded) {
   const [logs, github, wakatime] = await Promise.all([
     ctx.db
       .query("dailyLogs")
@@ -63,6 +63,7 @@ async function buildWindowRows(ctx, userId, startDate, endDate) {
   };
 
   for (const log of logs) {
+    if (!includeSeeded && log.isSeeded) continue;
     Object.assign(ensure(log.date), {
       hasLog: true,
       codingHours: log.codingHours,
@@ -70,6 +71,7 @@ async function buildWindowRows(ctx, userId, startDate, endDate) {
     });
   }
   for (const gh of github) {
+    if (!includeSeeded && (gh.isSeeded || gh.detailLevel === "migrated")) continue;
     Object.assign(ensure(gh.date), {
       commits: gh.commits,
       nightCommits: gh.commitsByBucket?.night ?? 0,
@@ -82,6 +84,7 @@ async function buildWindowRows(ctx, userId, startDate, endDate) {
     });
   }
   for (const wt of wakatime) {
+    if (!includeSeeded && wt.isSeeded) continue;
     // WakaTime's measured hours supersede the self-reported figure — but
     // only when it actually measured something. The summaries endpoint
     // returns codingSeconds: 0 for every day in range, including days
@@ -145,14 +148,15 @@ export async function computeBurnoutRisk(
   ctx,
   userId,
   today = new Date().toISOString().slice(0, 10),
+  { includeSeeded = true } = {},
 ) {
   const recentStart = shiftDateString(today, -(WINDOW_DAYS - 1));
   const priorEnd = shiftDateString(recentStart, -1);
   const priorStart = shiftDateString(priorEnd, -(WINDOW_DAYS - 1));
 
   const [recentRows, priorRows] = await Promise.all([
-    buildWindowRows(ctx, userId, recentStart, today),
-    buildWindowRows(ctx, userId, priorStart, priorEnd),
+    buildWindowRows(ctx, userId, recentStart, today, includeSeeded),
+    buildWindowRows(ctx, userId, priorStart, priorEnd, includeSeeded),
   ]);
 
   const recent = windowStats(recentRows);

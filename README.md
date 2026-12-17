@@ -209,7 +209,20 @@ Auth is handled by `@convex-dev/auth` with GitHub as the only provider
 ```bash
 npx convex env set AUTH_GITHUB_ID <client-id>
 npx convex env set AUTH_GITHUB_SECRET <client-secret>
+npx convex env set SITE_URL http://localhost:8080
 ```
+
+Set `SITE_URL` to the exact frontend origin on each deployment. It controls
+GitHub sign-in returns and team email links. Production should use the public
+HTTPS origin. For embedded preview builds only, set `AUTH_PREVIEW_ORIGINS`
+on Convex to a comma-separated list of trusted HTTPS origins you control.
+Only the `/auth/callback` popup route is allowed on those origins.
+
+Creating repositories in Team requires both a project manager role and a
+verified GitHub account matching the owner of the deployment's GitHub token.
+Other managers can create a repository on GitHub and use **Link existing**.
+When rolling out these changes, update Convex before publishing the frontend
+so the profile, invite, and daily log APIs are ready.
 
 ## 4. Configure GitHub data sync
 

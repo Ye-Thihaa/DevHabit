@@ -27,7 +27,7 @@ export default defineConfig({
     alias: [
       { find: "convex/react", replacement: path("../ui-audit/harness/fixtures.mjs") },
       { find: "@convex-dev/auth/react", replacement: path("../ui-audit/harness/fixtures.mjs") },
-      { find: "@/lib/auth", replacement: path("../ui-audit/harness/fixtures.mjs") },
+      { find: "@/lib/auth-hooks", replacement: path("../ui-audit/harness/fixtures.mjs") },
       { find: "@convex", replacement: path("../convex") },
       { find: "@", replacement: path("../src") },
     ],

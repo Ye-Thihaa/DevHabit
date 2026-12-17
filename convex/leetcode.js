@@ -142,11 +142,12 @@ export const writeSnapshot = internalMutation({
     hardSolved: v.number(),
   },
   handler: async (ctx, { userId, date, ...totals }) => {
-    const previousRows = await ctx.db
+    const previous = await ctx.db
       .query("leetcodeDaily")
       .withIndex("by_user_and_date", (q) => q.eq("userId", userId).lt("date", date))
-      .collect();
-    const previous = previousRows.sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
+      .order("desc")
+      .filter((q) => q.neq(q.field("isSeeded"), true))
+      .first();
 
     const delta = deltaFrom({ ...totals, date }, previous);
     const row = { userId, date, ...totals, ...delta, fetchedAt: Date.now() };
@@ -157,7 +158,7 @@ export const writeSnapshot = internalMutation({
       .unique();
 
     if (existing) {
-      await ctx.db.patch(existing._id, row);
+      await ctx.db.replace(existing._id, row);
     } else {
       await ctx.db.insert("leetcodeDaily", row);
     }

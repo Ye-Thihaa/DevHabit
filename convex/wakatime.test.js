@@ -291,3 +291,13 @@ describe("writeWakatimeDays (internal mutation)", () => {
     expect(rows[0].codingSeconds).toBe(200);
   });
 });
+test("public profile reports state without returning the WakaTime credential", async () => {
+  const t = convexTest(schema);
+  const userId = await makeUser(t, { wakatimeApiKey: "waka_test_key" });
+  const user = await signInAs(t, userId);
+  const profile = await user.query(api.users.getCurrentUser, {});
+  expect(profile).toMatchObject({ hasWakatime: true, wakatimeLastFour: "_key" });
+  expect(profile).not.toHaveProperty("wakatimeApiKey");
+  expect(JSON.stringify(profile)).not.toContain("waka_test_key");
+  expect(await t.query(api.users.getCurrentUser, {})).toBeNull();
+});

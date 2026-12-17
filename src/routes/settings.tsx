@@ -25,11 +25,6 @@ export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
-function maskKey(key: string) {
-  if (key.length <= 4) return "•".repeat(key.length);
-  return `•••• ${key.slice(-4)}`;
-}
-
 function SettingsPage() {
   const navigate = useNavigate();
   const { isLoading, isAuthenticated } = useConvexAuth();
@@ -49,7 +44,7 @@ function SettingsPage() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: "success" | "error"; message: string } | null>(null);
 
-  const hasKey = Boolean(user?.wakatimeApiKey);
+  const hasKey = user?.hasWakatime;
 
   const handleSave = async () => {
     if (!draft.trim()) return;
@@ -177,9 +172,7 @@ function SettingsPage() {
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
                   <CircleHelp className="size-4 shrink-0 text-muted-foreground" />
                   <span className="text-muted-foreground">OAuth token saved —</span>
-                  <span className="font-mono text-xs">
-                    {user?.wakatimeApiKey ? maskKey(user.wakatimeApiKey) : ""}
-                  </span>
+                  <span className="font-mono text-xs">•••• {user?.wakatimeLastFour}</span>
                 </div>
 
                 {!confirmingRemove ? (

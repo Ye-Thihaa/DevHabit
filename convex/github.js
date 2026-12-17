@@ -133,7 +133,9 @@ export const writeRepoProfile = internalMutation({
         .query("githubRepos")
         .withIndex("by_user_and_name", (q) => q.eq("userId", userId).eq("fullName", row.fullName))
         .unique();
-      if (existing) {
+      if (existing?.isSeeded) {
+        await ctx.db.replace(existing._id, { userId, ...row, fetchedAt });
+      } else if (existing) {
         await ctx.db.patch(existing._id, { ...row, fetchedAt });
       } else {
         await ctx.db.insert("githubRepos", { userId, ...row, fetchedAt });
@@ -636,7 +638,15 @@ export const writeCalendarDays = internalMutation({
         .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", row.date))
         .unique();
 
-      if (existing) {
+      if (existing?.isSeeded) {
+        // Never carry synthetic diffs into a real calendar refresh.
+        await ctx.db.replace(existing._id, {
+          userId,
+          ...row,
+          fetchedAt: Date.now(),
+          detailLevel: "calendar",
+        });
+      } else if (existing) {
         // A detailed row is strictly richer than a calendar row, so refresh the
         // counts but leave detailLevel and the diff fields alone.
         await ctx.db.patch(existing._id, {
@@ -689,14 +699,14 @@ export const writeDetailDays = internalMutation({
         .withIndex("by_user_and_date", (q) => q.eq("userId", userId).eq("date", row.date))
         .unique();
 
-      if (existing) {
+      if (existing && !existing.isSeeded) {
         await ctx.db.patch(existing._id, {
           ...row,
           detailLevel: "detailed",
           fetchedAt: Date.now(),
         });
       } else {
-        await ctx.db.insert("githubDaily", {
+        const detail = {
           userId,
           ...row,
           pullRequestsOpened: 0,
@@ -704,7 +714,9 @@ export const writeDetailDays = internalMutation({
           reviews: 0,
           detailLevel: "detailed",
           fetchedAt: Date.now(),
-        });
+        };
+        if (existing) await ctx.db.replace(existing._id, detail);
+        else await ctx.db.insert("githubDaily", detail);
       }
       written++;
     }

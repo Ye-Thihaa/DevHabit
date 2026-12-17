@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mean, pearson, shiftDateString } from "./lib/stats.js";
 import { MIN_PAIRS_FOR_CORRELATION } from "./lib/thresholds.js";
+import { localDay } from "./lib/localDay";
 
 // How well self-reported numbers track the measured ones, on the days that
 // happen to have both.
@@ -75,7 +76,7 @@ export const getAccuracyReport = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    const endDate = new Date().toISOString().slice(0, 10);
+    const endDate = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
     const startDate = shiftDateString(endDate, -(days - 1));
 
     const [logs, wakatime, leetcode] = await Promise.all([
@@ -112,13 +113,18 @@ export const getAccuracyReport = query({
     for (const [date, log] of logByDate) {
       if (typeof log.codingHours === "number") {
         const wt = wtByDate.get(date);
-        if (wt && wt.codingSeconds > 0) {
+        if (wt && !wt.isSeeded && wt.codingSeconds > 0) {
           codingHoursPairs.push({ date, self: log.codingHours, measured: wt.codingSeconds / 3600 });
         }
       }
       if (typeof log.problemsSolved === "number") {
         const lc = lcByDate.get(date);
-        if (lc && lc.daysSincePrevious === 1 && typeof lc.solvedToday === "number") {
+        if (
+          lc &&
+          !lc.isSeeded &&
+          lc.daysSincePrevious === 1 &&
+          typeof lc.solvedToday === "number"
+        ) {
           problemsSolvedPairs.push({ date, self: log.problemsSolved, measured: lc.solvedToday });
         }
       }

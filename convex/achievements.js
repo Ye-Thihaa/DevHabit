@@ -1,6 +1,8 @@
 import { query } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { streaksFrom } from "./streaks.js";
+import { localDay } from "./lib/localDay";
+import { shiftDateString } from "./lib/stats.js";
 
 // Milestones over the same measured/logged data every other card reads —
 // nothing new is tracked, this just notices round numbers in it. Computed on
@@ -107,7 +109,7 @@ export const getAchievements = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    const [logs, github, wakatime, leetcode] = await Promise.all([
+    const [logs, githubRows, wakatimeRows, leetcodeRows] = await Promise.all([
       ctx.db
         .query("dailyLogs")
         .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -127,14 +129,17 @@ export const getAchievements = query({
     ]);
 
     const realLogs = logs.filter((l) => l.isSeeded !== true);
-    const today = new Date().toISOString().slice(0, 10);
+    const github = githubRows.filter((row) => !row.isSeeded && row.detailLevel !== "migrated");
+    const wakatime = wakatimeRows.filter((row) => !row.isSeeded);
+    const leetcode = leetcodeRows.filter((row) => !row.isSeeded);
+    const today = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
 
     const { longest: longestStreak } = streaksFrom(
       realLogs.map((l) => l.date),
       today,
     );
 
-    const calendarStart = new Date(Date.now() - 181 * 86400000).toISOString().slice(0, 10);
+    const calendarStart = shiftDateString(today, -181);
     const daysLoggedInWindow = realLogs.filter((l) => l.date >= calendarStart).length;
 
     const distinctLanguages = new Set();

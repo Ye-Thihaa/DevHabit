@@ -45,7 +45,7 @@ function DailyLog() {
   // Once WakaTime/LeetCode are connected, the corresponding field is measured
   // rather than typed in — the form stops asking for what it can now get
   // elsewhere.
-  const hasWakatime = Boolean(user?.wakatimeApiKey);
+  const hasWakatime = Boolean(user?.hasWakatime);
   const hasLeetcode = Boolean(user?.leetcodeUsername);
   const numberFields = useMemo(
     () =>
@@ -155,7 +155,11 @@ function DailyLog() {
         numberFields.map((f) => [f.key, Number(values[f.key])]),
       ) as Record<string, number>;
 
-      const result = await saveDailyLog({ date: dateStr, ...payload });
+      const result = await saveDailyLog({
+        date: dateStr,
+        timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
+        ...payload,
+      });
 
       setStatus({
         kind: "success",

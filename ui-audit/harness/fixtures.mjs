@@ -66,12 +66,13 @@ function queryResult(query, args = {}) {
         name: "Ye Thihaa",
         githubUsername: localStorage.getItem("ui-audit:github-username") ?? "Ye-Thihaa",
         timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
-        wakatimeApiKey:
-          localStorage.getItem("ui-audit:waka-removed") === "1" ||
-          fixture === "health-disconnected" ||
-          fixture === "log-manual"
-            ? undefined
-            : (localStorage.getItem("ui-audit:waka-token") ?? "audit-placeholder"),
+        hasWakatime:
+          localStorage.getItem("ui-audit:waka-removed") !== "1" &&
+          fixture !== "health-disconnected" &&
+          fixture !== "log-manual",
+        wakatimeLastFour: (
+          localStorage.getItem("ui-audit:waka-token") ?? "audit-placeholder"
+        ).slice(-4),
         leetcodeUsername: fixture === "log-manual" ? undefined : "audit-user",
       };
     }
@@ -202,6 +203,7 @@ function queryResult(query, args = {}) {
           githubLogin: "Ye-Thihaa",
           commits: 20,
           codingHours: 2.5,
+          hasMeasuredTime: true,
           codingHoursScope: "repo",
           reviews: 2,
           daysActive: 7,
@@ -416,7 +418,9 @@ export const useMutation = (query) => async (args) => {
   }
   if (name === "users:setWakatimeApiKey" || name === "users:clearWakatimeApiKey") {
     localStorage.setItem("ui-audit:waka-removed", name === "users:clearWakatimeApiKey" ? "1" : "0");
-    if (args.wakatimeApiKey) localStorage.setItem("ui-audit:waka-token", args.wakatimeApiKey);
+    if (args.wakatimeApiKey)
+      localStorage.setItem("ui-audit:waka-token", args.wakatimeApiKey.slice(-4));
+    else localStorage.removeItem("ui-audit:waka-token");
     localStorage.setItem(
       "ui-audit:health:wakatime",
       JSON.stringify({
