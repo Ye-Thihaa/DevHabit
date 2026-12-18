@@ -1,3 +1,4 @@
+import { localDay } from "./lib/localDay";
 import { query, action } from "./_generated/server";
 import { ConvexError } from "convex/values";
 import { api } from "./_generated/api";
@@ -144,12 +145,8 @@ function emptyResult(sampleSize, reason) {
 // convex/burnoutHistory.js's daily snapshot can compute the same score for
 // every user from a mutation context (no signed-in caller to derive userId
 // from there) without duplicating any of this logic.
-export async function computeBurnoutRisk(
-  ctx,
-  userId,
-  today = new Date().toISOString().slice(0, 10),
-  { includeSeeded = true } = {},
-) {
+export async function computeBurnoutRisk(ctx, userId, today, { includeSeeded = true } = {}) {
+  today ??= localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
   const recentStart = shiftDateString(today, -(WINDOW_DAYS - 1));
   const priorEnd = shiftDateString(recentStart, -1);
   const priorStart = shiftDateString(priorEnd, -(WINDOW_DAYS - 1));

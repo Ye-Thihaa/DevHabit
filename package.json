@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@auth/core": "^0.41.3",
-    "@convex-dev/auth": "^0.0.95",
+    "@convex-dev/auth": "0.0.100",
     "@convex-dev/react-query": "^0.1.0",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-accordion": "^1.2.12",
@@ -56,7 +56,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "convex": "^1.43.0",
+    "convex": "^1.52.0",
     "d3-force-3d": "^3.0.6",
     "d3-hierarchy": "^3.1.3",
     "d3-scale": "^4.0.3",
@@ -77,7 +77,7 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "vite-tsconfig-paths": "^6.0.2",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
@@ -102,8 +102,8 @@
     "qrcode": "^1.5.4",
     "sharp": "^0.35.6",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.56.1",
-    "vite": "^8.2.0",
-    "vitest": "^4.1.10"
+    "typescript-eslint": "^8.76.0",
+    "vite": "~8.2.6",
+    "vitest": "^4.1.12"
   }
 }

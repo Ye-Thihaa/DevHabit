@@ -1,3 +1,4 @@
+import { todayStr } from "@/lib/dates";
 import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
@@ -15,7 +16,7 @@ export function AlertBanner() {
   const risk = useQuery(api.burnout.getBurnoutRisk);
   const [dismissed, setDismissed] = useState(false);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
   const alertKey = risk?.level === "high" ? `${STORAGE_PREFIX}${today}` : null;
 
   useEffect(() => {

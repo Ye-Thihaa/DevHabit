@@ -1,3 +1,4 @@
+import { todayStr } from "@/lib/dates";
 import { Sun } from "lucide-react";
 import { useQuery } from "convex/react";
 
@@ -15,7 +16,7 @@ function toClockFace(hours: number) {
 }
 
 export function TodayCodingCard() {
-  const snapshot = useQuery(api.analytics.getTodaySnapshot);
+  const snapshot = useQuery(api.analytics.getTodaySnapshot, { refreshDay: todayStr() });
 
   const hitReference =
     snapshot != null &&

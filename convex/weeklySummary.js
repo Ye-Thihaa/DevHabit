@@ -9,51 +9,70 @@ import { generateText } from "./lib/llm.js";
 function toPromptRows(rows) {
   return rows.map((row) => ({
     date: row.date,
+    isSyntheticSeedData: row.isSeeded,
+    measuredFromWakatime:
+      row.codingHoursSource === "wakatime"
+        ? { codingHours: row.codingHours, isSyntheticSeedData: row.seededSources.wakatime }
+        : null,
+    measuredFromLeetcode:
+      row.problemsSolvedSource === "leetcode"
+        ? { problemsSolved: row.problemsSolved, isSyntheticSeedData: row.seededSources.leetcode }
+        : null,
     selfReported: row.hasSelfReported
       ? {
-          codingHours: row.codingHours,
-          sleepHours: row.sleepHours,
-          problemsSolved: row.problemsSolved,
-          isSyntheticSeedData: row.isSeeded,
+          codingHours: row.codingHoursSource === "self" ? row.codingHours : null,
+          sleepHours: row.sleepHours ?? null,
+          problemsSolved: row.problemsSolvedSource === "self" ? row.problemsSolved : null,
+          isSyntheticSeedData: row.seededSources.self,
         }
       : null,
-    measuredFromGithub: row.hasGithub
-      ? {
-          commits: row.commits,
-          pullRequestsOpened: row.pullRequestsOpened,
-          issuesOpened: row.issuesOpened,
-          reviews: row.reviews,
-          additions: row.additions,
-          deletions: row.deletions,
-          reposTouched: row.reposTouched,
-          commitsByTimeOfDay: row.commitsByBucket,
-        }
-      : null,
+    legacySelfReportedCommits:
+      row.githubDetailLevel === "migrated"
+        ? { commits: row.commits, isSyntheticSeedData: row.seededSources.github }
+        : null,
+    measuredFromGithub:
+      row.hasGithub && row.githubDetailLevel !== "migrated"
+        ? {
+            isSyntheticSeedData: row.seededSources.github,
+            commits: row.commits,
+            pullRequestsOpened: row.pullRequestsOpened,
+            issuesOpened: row.issuesOpened,
+            reviews: row.reviews,
+            additions: row.additions,
+            deletions: row.deletions,
+            reposTouched: row.reposTouched,
+            commitsByTimeOfDay: row.commitsByBucket,
+          }
+        : null,
   }));
 }
 
 function buildPrompt(rows, stats) {
-  const hasSeeded = rows.some((r) => r.selfReported?.isSyntheticSeedData === true);
+  const hasSeeded = rows.some((r) => r.isSyntheticSeedData);
 
   return `You are analyzing one week of a software developer's tracked coding habits.
 
-The data has two provenances and you must respect the difference:
-- "selfReported" fields (sleep, coding hours and practice) were typed in by the developer.
-- "measuredFromGithub" fields came from the GitHub API — objective, but only covers work that reached GitHub.
-${hasSeeded ? "- Some rows are flagged isSyntheticSeedData: true — that is GENERATED DEMO DATA, not a real observation." : ""}
+Use the daily records for attribution. Aggregates can combine multiple sources.
+- selfReported and legacySelfReportedCommits are manual entries.
+- measuredFromGithub covers recorded GitHub activity.
+- measuredFromWakatime supplies coding hours and measuredFromLeetcode supplies practice counts. Each supersedes the corresponding manual figure for that day.
+${hasSeeded ? "- Fields flagged isSyntheticSeedData are generated demo data. Explicitly label affected figures and aggregates as demo data." : ""}
 
-Days may be missing on either side; a null means no data, not a zero.
+Days may be missing from any source; a null means no data, not a zero.
 
 Week's data as JSON:
 ${JSON.stringify(rows, null, 2)}
 
 Descriptive summary of the same window:
-${JSON.stringify(stats, null, 2)}
+${JSON.stringify(
+  stats.map(({ key, n, mean, unit, missingDays }) => ({ key, n, mean, unit, missingDays })),
+  null,
+  2,
+)}
 
 Write a short, skimmable summary using this exact structure:
 - Exactly 3 bullet points, each ONE short sentence (under 20 words).
-- Cover both sides: at least one bullet should reference self-reported habits (sleep, coding hours or practice) and at least one should reference the measured GitHub numbers.
-${hasSeeded ? '- If a bullet draws on self-reported data, note in that same bullet that it is demo data (a few words, e.g. "(demo data)") — don\'t write a separate disclaimer sentence.' : ""}
+- Mention manual and measured observations only when available. Never invent missing data.
 - Start each line with "- ".
 - No intro sentence, no closing summary line, no headers — just the 3 bullets.
 
@@ -61,21 +80,23 @@ You may point out a relationship between habits and output as an observation abo
 }
 
 function buildMockSummary(rows) {
-  const withSelf = rows.filter((r) => r.selfReported);
-  const withGh = rows.filter((r) => r.measuredFromGithub);
-  const hasSeeded = withSelf.some((r) => r.selfReported.isSyntheticSeedData === true);
-  const avg = (list, pick) => {
-    const values = list.map(pick).filter((v) => typeof v === "number");
-    if (values.length === 0) return "n/a";
-    return (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
+  const average = (pick, unit = "") => {
+    const values = rows.map(pick).filter(Number.isFinite);
+    if (!values.length) return "unavailable";
+    const mean = values.reduce((sum, n) => sum + n, 0) / values.length;
+    return mean.toFixed(1) + unit + " (" + values.length + " days)";
   };
-
-  const demoTag = hasSeeded ? " (demo data)" : "";
-
+  const demo = rows.some((row) => row.isSyntheticSeedData) ? " · Includes demo data" : "";
   return [
-    "- [Mock summary — set ANTHROPIC_API_KEY or GROQ_API_KEY for a real AI-generated one]",
-    `- Avg ${avg(withSelf, (r) => r.selfReported.codingHours)}h coding, ${avg(withSelf, (r) => r.selfReported.sleepHours)}h sleep/day${demoTag}`,
-    `- Avg ${avg(withGh, (r) => r.measuredFromGithub.commits)} commits/day across ${withGh.length} measured day(s)`,
+    "- Daily averages from available records" + demo,
+    "- Coding time: " +
+      average((r) => r.measuredFromWakatime?.codingHours ?? r.selfReported?.codingHours, "h") +
+      " (WakaTime first, then manual logs). Sleep: " +
+      average((r) => r.selfReported?.sleepHours, "h"),
+    "- GitHub commits: " +
+      average((r) => r.measuredFromGithub?.commits) +
+      ". Problems solved: " +
+      average((r) => r.measuredFromLeetcode?.problemsSolved ?? r.selfReported?.problemsSolved),
   ].join("\n");
 }
 
@@ -111,6 +132,9 @@ export const generateWeeklySummary = action({
       return buildMockSummary(rows);
     }
 
+    if (rows.some((row) => row.isSyntheticSeedData) && !/demo data/i.test(result.text)) {
+      return "Includes demo data.\n" + result.text;
+    }
     return result.text;
   },
 });

@@ -103,6 +103,7 @@ export function DataQualityCard({ range }: { range: number }) {
                   ["both", quality.coverage.both, "var(--color-chart-2)"],
                   ["selfOnly", quality.coverage.selfOnly, "var(--color-chart-5)"],
                   ["githubOnly", quality.coverage.githubOnly, "var(--color-chart-3)"],
+                  ["otherMeasured", quality.coverage.otherMeasured ?? 0, "var(--color-chart-4)"],
                 ] as const
               ).map(([key, count, color]) => (
                 <div
@@ -114,21 +115,26 @@ export function DataQualityCard({ range }: { range: number }) {
                 />
               ))}
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4">
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3 xl:grid-cols-5">
               <Stat
-                label="Both layers"
+                label="Log + GitHub"
                 value={`${quality.coverage.both} (${pct(quality.coverage.both, quality.calendarDays)})`}
                 dot="var(--color-chart-2)"
               />
               <Stat
-                label="Self only"
+                label="Log without GitHub"
                 value={`${quality.coverage.selfOnly}`}
                 dot="var(--color-chart-5)"
               />
               <Stat
-                label="GitHub only"
+                label="GitHub without log"
                 value={`${quality.coverage.githubOnly}`}
                 dot="var(--color-chart-3)"
+              />
+              <Stat
+                label="Other sources only"
+                value={String(quality.coverage.otherMeasured ?? 0)}
+                dot="var(--color-chart-4)"
               />
               <Stat
                 label="No data"

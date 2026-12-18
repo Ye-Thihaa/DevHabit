@@ -7,11 +7,7 @@ import { Card } from "@/components/dashboard/card";
 import { Button } from "@/components/ui/button";
 import { api } from "@convex/_generated/api";
 
-function daysAgoStr(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
-}
+import { daysAgoStr } from "@/lib/dates";
 
 export function WeeklySummaryCard() {
   const generateWeeklySummary = useAction(api.weeklySummary.generateWeeklySummary);

@@ -1,16 +1,13 @@
-// Dates are handled as plain ISO strings ("2026-08-09") everywhere, matching
-// how they are stored in Convex. Using Date objects for range boundaries drags
-// in local-timezone offsets, which shifts days across midnight and quietly
-// misaligns a log with its GitHub row.
+import { format } from "date-fns";
 
+// Pick today on the same calendar as Daily Log. Once we have a plain
+// date, shift whole days independently of daylight-saving transitions.
 export function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return format(new Date(), "yyyy-MM-dd");
 }
 
 export function daysAgoStr(days: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
+  return shiftDateStr(todayStr(), -days);
 }
 
 export function shiftDateStr(dateStr: string, days: number): string {

@@ -79,7 +79,7 @@ const VIEW_META: Record<DashboardView, { title: string; description: string }> =
   analytics: {
     title: "Analytics",
     description:
-      "Commits, pull requests and reviews are measured from the GitHub API. Sleep, coding time and practice come from your daily log. The analysis keeps the two apart.",
+      "Commits, pull requests and reviews are measured from the GitHub API. Coding time and practice use WakaTime and LeetCode when available. Your daily log supplies sleep and fills gaps. The analysis keeps the two apart.",
   },
   sync: {
     title: "Sync",
@@ -126,7 +126,7 @@ function Dashboard() {
   const { isLoading, isAuthenticated } = useConvexAuth();
 
   // Commit timestamps are bucketed by the developer's clock, not UTC.
-  useTimezoneSync();
+  const refreshDay = useTimezoneSync();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -136,7 +136,7 @@ function Dashboard() {
 
   const summary: SummaryStats | null | undefined = useQuery(
     api.analytics.getSummaryStats,
-    isAuthenticated && view !== "home" ? { days: 7 } : "skip",
+    isAuthenticated && view !== "home" ? { days: 7, refreshDay } : "skip",
   );
 
   const stats = summary

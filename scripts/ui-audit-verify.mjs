@@ -32,8 +32,11 @@ await page.screenshot({ path: "ui-audit/after-flagged-table-1920x1080.png" });
 await flags.click();
 await page.getByRole("button", { name: "Explain coverage for Commits", exact: true }).focus();
 await page.getByRole("tooltip").waitFor();
+await page.waitForTimeout(650);
+assert.ok(await page.getByRole("tooltip").isVisible(), "Tooltip survives focus scrolling");
 assert.match(await page.getByRole("tooltip").innerText(), /calendar days.*coverage/);
 await page.keyboard.press("Escape");
+await page.getByRole("tooltip").waitFor({ state: "hidden" });
 checks.push(
   "Coverage info opens for keyboard focus, with calendar-day denominator and zero/missing explanation.",
 );

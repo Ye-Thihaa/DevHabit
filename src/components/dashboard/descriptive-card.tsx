@@ -7,7 +7,7 @@ import { Card } from "@/components/dashboard/card";
 import { TechnicalDetails } from "@/components/dashboard/technical-details";
 import type { DescriptiveStats } from "@/lib/analytics-types";
 import { CheckToggle } from "@/components/ui/check-toggle";
-import { FIELD_BY_KEY } from "@/lib/fields";
+import { sourceColor, FIELD_BY_KEY } from "@/lib/fields";
 import { daysAgoStr } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
@@ -60,10 +60,7 @@ export function DescriptiveCard({ range }: { range: number }) {
                 <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                   <span
                     aria-hidden
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      row.source !== "self" ? "bg-chart-2" : "bg-chart-5",
-                    )}
+                    className={cn("size-1.5 rounded-full", sourceColor(row.source))}
                   />
                   {FIELD_BY_KEY[row.key]?.label ?? row.label}
                 </span>
@@ -78,7 +75,10 @@ export function DescriptiveCard({ range }: { range: number }) {
             <span className="inline-block size-1.5 rounded-full bg-chart-5 align-middle" />{" "}
             self-reported ·{" "}
             <span className="inline-block size-1.5 rounded-full bg-chart-2 align-middle" /> measured
-            (GitHub or WakaTime).
+            (GitHub, WakaTime or LeetCode) ·{" "}
+            <span className="inline-block size-1.5 rounded-full bg-chart-4 align-middle" /> mixed ·{" "}
+            <span className="inline-block size-1.5 rounded-full bg-chart-3 align-middle" />{" "}
+            calculated.
           </p>
 
           <TechnicalDetails label="Show the full breakdown (min, max, missing days...)">
@@ -103,10 +103,7 @@ export function DescriptiveCard({ range }: { range: number }) {
                         <span className="inline-flex items-center gap-1.5 text-xs">
                           <span
                             aria-hidden
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              row.source !== "self" ? "bg-chart-2" : "bg-chart-5",
-                            )}
+                            className={cn("size-1.5 rounded-full", sourceColor(row.source))}
                           />
                           {FIELD_BY_KEY[row.key]?.label ?? row.label}
                         </span>

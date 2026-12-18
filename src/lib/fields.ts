@@ -119,3 +119,11 @@ export const SOURCE_LABEL: Record<FieldSource, string> = {
   wakatime: "measured",
   derived: "derived",
 };
+
+// The same data source colors are used in the averages and correlation tables.
+export function sourceColor(source: FieldSource | "mixed" | "leetcode"): string {
+  if (source === "self") return "bg-chart-5";
+  if (source === "mixed") return "bg-chart-4";
+  if (source === "derived") return "bg-chart-3";
+  return "bg-chart-2";
+}

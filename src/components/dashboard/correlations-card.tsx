@@ -7,7 +7,7 @@ import { Card } from "@/components/dashboard/card";
 import { TechnicalDetails } from "@/components/dashboard/technical-details";
 import { CheckToggle } from "@/components/ui/check-toggle";
 import type { CorrelationCell, CorrelationMatrix } from "@/lib/analytics-types";
-import { FIELD_BY_KEY } from "@/lib/fields";
+import { sourceColor, FIELD_BY_KEY } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 import { api } from "@convex/_generated/api";
 
@@ -167,10 +167,7 @@ export function CorrelationsCard() {
                         <span className="inline-flex items-center gap-1.5">
                           <span
                             aria-hidden
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              row.source !== "self" ? "bg-chart-2" : "bg-chart-5",
-                            )}
+                            className={cn("size-1.5 rounded-full", sourceColor(row.source))}
                           />
                           {row.label}
                         </span>

@@ -204,6 +204,33 @@ describe("invite + accept flow", () => {
 });
 
 describe("getTeamOverview — privacy boundary", () => {
+  test("pages through active members without omitting or duplicating anyone", async () => {
+    const t = convexTest(schema);
+    const pm = await signInAs(t, await makeUser(t, { email: "pm@example.com" }));
+    const { teamId } = await pm.mutation(api.teams.createTeam, { name: "Large team" });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 51; i++) {
+        const userId = await ctx.db.insert("users", {});
+        await ctx.db.insert("teamMembers", {
+          userId,
+          teamId,
+          email: i + "@example.com",
+          role: "member",
+          status: i === 50 ? "pending" : "active",
+          invitedAt: Date.now(),
+        });
+      }
+    });
+    const first = await pm.query(api.teams.getTeamOverview, { teamId });
+    const second = await pm.query(api.teams.getTeamOverview, { teamId, cursor: first.nextCursor });
+    const third = await pm.query(api.teams.getTeamOverview, { teamId, cursor: second.nextCursor });
+    expect([first, second, third].map((p) => p.members.length)).toEqual([25, 25, 1]);
+    expect(third.nextCursor).toBeNull();
+    const emails = new Set([first, second, third].flatMap((p) => p.members.map((m) => m.email)));
+    expect(emails.size).toBe(51);
+    expect(emails.has("50@example.com")).toBe(false);
+  });
+
   test("never returns self-reported fields or the raw burnout score/components", async () => {
     const t = convexTest(schema);
     const pmId = await makeUser(t);

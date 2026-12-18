@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Info } from "lucide-react";
 import type { DataQuality, DatasetRow } from "@/lib/analytics-types";
 import { FIELDS, type FieldKey } from "@/lib/fields";
@@ -44,6 +45,36 @@ function observedValue(rows: DatasetRow[], key: FieldKey): string {
   const number = average ? value / count : value;
   const unit = FIELDS.find((field) => field.key === key)?.unit;
   return `${number.toLocaleString(undefined, { maximumFractionDigits: 1 })}${unit ? ` ${unit}` : ""} ${average ? "avg/day" : key === "longestSessionMinutes" ? "max" : "total"}`;
+}
+
+function CoverageHint({ label, explanation }: { label: string; explanation: string }) {
+  // Scrolling the trigger into view dismisses a hover tooltip. Keep
+  // keyboard focus independent so the explanation stays readable.
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  function dismiss() {
+    setFocused(false);
+    setHovered(false);
+  }
+  return (
+    <Tooltip open={focused || hovered} onOpenChange={setHovered}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Explain coverage for ${label}`}
+          className="metric-info"
+          onFocus={() => setFocused(true)}
+          onBlur={dismiss}
+          onClick={(event) => event.currentTarget.focus()}
+        >
+          <Info className="size-4" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-sm" onEscapeKeyDown={dismiss}>
+        {explanation}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 export function FieldCompletenessCards({
@@ -111,20 +142,7 @@ export function FieldCompletenessCards({
                           <span className="text-sm font-medium">
                             {field?.label ?? FIELDS.find((field) => field.key === key)?.label}
                           </span>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={`Explain coverage for ${field?.label ?? key}`}
-                                className="metric-info"
-                              >
-                                <Info className="size-4" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-xs text-sm">
-                              {explanation}
-                            </TooltipContent>
-                          </Tooltip>
+                          <CoverageHint label={field?.label ?? key} explanation={explanation} />
                         </div>
                         <span className="stat-num text-right text-sm">
                           {percent.toFixed(0)}%{" "}

@@ -286,6 +286,8 @@ export default defineSchema({
     isSeeded: v.optional(v.boolean()),
   })
     .index("by_team", ["teamId"])
+    .index("by_team_and_status", ["teamId", "status"])
+    .index("by_team_and_user", ["teamId", "userId"])
     .index("by_invite_token", ["inviteToken"])
     .index("by_github_account_id", ["githubAccountId"])
     .index("by_user", ["userId"]),

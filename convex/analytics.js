@@ -27,51 +27,41 @@ async function requireUserId(ctx) {
   return userId;
 }
 
+function checkRange(start, end) {
+  for (const day of [start, end]) {
+    if (day === undefined) continue;
+    const time = Date.parse(day + "T00:00:00Z");
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== day)
+      throw new ConvexError("Expected a calendar date in YYYY-MM-DD format");
+  }
+  if (start && end && start > end)
+    throw new ConvexError("Start date must be on or before end date");
+}
+
+function calendarLength(first, last) {
+  return first && last ? daysBetween(first, last) + 1 : 0;
+}
+
 // Filter each source independently so a synthetic measurement cannot override
 // real data on a mixed date, and real measurements survive a synthetic log.
 export async function buildDataset(ctx, userId, startDate, endDate, { includeSeeded = true } = {}) {
-  const logsQuery = ctx.db
-    .query("dailyLogs")
-    .withIndex("by_user_and_date", (q) =>
-      startDate && endDate
-        ? q.eq("userId", userId).gte("date", startDate).lte("date", endDate)
-        : q.eq("userId", userId),
-    );
-  const githubQuery = ctx.db
-    .query("githubDaily")
-    .withIndex("by_user_and_date", (q) =>
-      startDate && endDate
-        ? q.eq("userId", userId).gte("date", startDate).lte("date", endDate)
-        : q.eq("userId", userId),
-    );
-  const wakatimeQuery = ctx.db
-    .query("wakatimeDaily")
-    .withIndex("by_user_and_date", (q) =>
-      startDate && endDate
-        ? q.eq("userId", userId).gte("date", startDate).lte("date", endDate)
-        : q.eq("userId", userId),
-    );
-  const burnoutQuery = ctx.db
-    .query("burnoutHistory")
-    .withIndex("by_user_and_date", (q) =>
-      startDate && endDate
-        ? q.eq("userId", userId).gte("date", startDate).lte("date", endDate)
-        : q.eq("userId", userId),
-    );
-  const leetcodeQuery = ctx.db
-    .query("leetcodeDaily")
-    .withIndex("by_user_and_date", (q) =>
-      startDate && endDate
-        ? q.eq("userId", userId).gte("date", startDate).lte("date", endDate)
-        : q.eq("userId", userId),
-    );
-
+  checkRange(startDate, endDate);
+  const read = (table) =>
+    ctx.db
+      .query(table)
+      .withIndex("by_user_and_date", (q) => {
+        let bounds = q.eq("userId", userId);
+        if (startDate !== undefined) bounds = bounds.gte("date", startDate);
+        if (endDate !== undefined) bounds = bounds.lte("date", endDate);
+        return bounds;
+      })
+      .collect();
   const [logs, github, wakatime, burnout, leetcode] = await Promise.all([
-    logsQuery.collect(),
-    githubQuery.collect(),
-    wakatimeQuery.collect(),
-    burnoutQuery.collect(),
-    leetcodeQuery.collect(),
+    read("dailyLogs"),
+    read("githubDaily"),
+    read("wakatimeDaily"),
+    read("burnoutHistory"),
+    read("leetcodeDaily"),
   ]);
 
   const byDate = (rows) =>
@@ -152,11 +142,38 @@ export async function buildDataset(ctx, userId, startDate, endDate, { includeSee
     row.hasGithub = Boolean(gh);
     row.hasWakatime = Boolean(wt);
     row.hasLeetcode = Boolean(lc);
-    row.isSeeded = [log, gh, wt, bh, lc].some((source) => source?.isSeeded === true);
+    row.seededSources = {
+      self: log?.isSeeded === true,
+      github: gh?.isSeeded === true,
+      wakatime: wt?.isSeeded === true,
+      leetcode: leetcodeIsClean && lc.isSeeded === true,
+      burnout: bh?.isSeeded === true,
+    };
+    row.isSeeded = Object.values(row.seededSources).some(Boolean);
     row.githubDetailLevel = gh?.detailLevel ?? null;
 
     return row;
   });
+}
+
+// Field definitions describe the manual fallback. A display label must
+// reflect the records actually used, including mixed-source ranges.
+function observedSource(data, key) {
+  const fallback = FIELD_BY_KEY[key].source;
+  if (!["codingHours", "problemsSolved", "commits"].includes(key)) return fallback;
+  const sources = new Set();
+  for (const row of data) {
+    if (typeof row[key] !== "number") continue;
+    const source =
+      key === "commits"
+        ? row.githubDetailLevel === "migrated"
+          ? "self"
+          : "github"
+        : row[key + "Source"];
+    sources.add(source);
+    if (sources.size > 1) return "mixed";
+  }
+  return sources.values().next().value ?? fallback;
 }
 
 function columnOf(rows, key) {
@@ -179,7 +196,8 @@ const MIN_DAYS_FOR_PERSONAL_REFERENCE = 5;
 const DEFAULT_REFERENCE_HOURS = 4;
 
 export const getTodaySnapshot = query({
-  args: {},
+  // The client changes this cache key at local midnight. Server time remains authoritative.
+  args: { refreshDay: v.optional(v.string()) },
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
     if (!userId) return null;
@@ -254,17 +272,18 @@ export const getDescriptiveStats = query({
 
     const data = await buildDataset(ctx, userId, startDate, endDate, { includeSeeded });
 
+    const calendarDays = calendarLength(startDate ?? data[0]?.date, endDate ?? data.at(-1)?.date);
     const rows = ALL_FIELDS.map((key) => {
       const def = FIELD_BY_KEY[key];
       const stats = describe(columnOf(data, key));
       return {
         key,
         label: def.label,
-        source: def.source,
+        source: observedSource(data, key),
         unit: def.unit ?? null,
         ...stats,
         // Share of the range where this field has no value at all.
-        missingDays: data.length - stats.n,
+        missingDays: calendarDays - stats.n,
       };
     });
 
@@ -311,7 +330,7 @@ export const getCorrelationMatrix = query({
       fields: ALL_FIELDS.map((key) => ({
         key,
         label: FIELD_BY_KEY[key].label,
-        source: FIELD_BY_KEY[key].source,
+        source: observedSource(data, key),
       })),
       totalDays: data.length,
       minPairs: MIN_PAIRS_FOR_CORRELATION,
@@ -397,6 +416,9 @@ export const getRollingAverages = query({
     const userId = await requireUserId(ctx);
     if (!userId) return [];
 
+    checkRange(startDate, endDate);
+    if (calendarLength(startDate, endDate) > 3660)
+      throw new ConvexError("Select up to ten years for rolling averages");
     const window = Math.min(Math.max(Math.floor(windowDays), 2), 30);
     // Pull extra days before the range so the first day's window is complete.
     const bufferStart = shiftDateString(startDate, -(window - 1));
@@ -468,50 +490,28 @@ export const getDataQuality = query({
 
     const data = await buildDataset(ctx, userId, startDate, endDate, { includeSeeded: true });
 
-    if (data.length === 0) {
-      return {
-        totalDays: 0,
-        calendarDays: 0,
-        coverage: { both: 0, selfOnly: 0, githubOnly: 0, missing: 0 },
-        seededDays: 0,
-        outliers: [],
-        fieldCompleteness: [],
-        githubDetail: { calendar: 0, detailed: 0, migrated: 0 },
-        longestGap: 0,
-      };
-    }
-
-    const firstDate = startDate ?? data[0].date;
-    const lastDate = endDate ?? data[data.length - 1].date;
-    const allDates = dateRange(firstDate, lastDate);
-    const byDate = new Map(data.map((r) => [r.date, r]));
-
+    const firstDate = startDate ?? data[0]?.date;
+    const lastDate = endDate ?? data.at(-1)?.date;
+    const calendarDays = calendarLength(firstDate, lastDate);
+    const missing = calendarDays - data.length;
     let both = 0;
     let selfOnly = 0;
     let githubOnly = 0;
-    let missing = 0;
+    let otherMeasured = 0;
+    // The gap is specifically between daily logs. Count it without
+    // materializing every date in a potentially sparse range.
     let longestGap = 0;
-    let currentGap = 0;
-
-    for (const date of allDates) {
-      const row = byDate.get(date);
-      // A GitHub row exists for every day in a backfilled range, including zero
-      // commit days — a day only counts as covered if something was recorded.
-      const hasSelf = row?.hasSelfReported === true;
-      const hasGh = row?.hasGithub === true;
-
-      if (hasSelf && hasGh) both++;
-      else if (hasSelf) selfOnly++;
-      else if (hasGh) githubOnly++;
-      else missing++;
-
-      if (!hasSelf) {
-        currentGap++;
-        longestGap = Math.max(longestGap, currentGap);
-      } else {
-        currentGap = 0;
-      }
+    let nextLogDay = firstDate;
+    for (const row of data) {
+      if (row.hasSelfReported) {
+        if (row.hasGithub) both++;
+        else selfOnly++;
+        longestGap = Math.max(longestGap, daysBetween(nextLogDay, row.date));
+        nextLogDay = shiftDateString(row.date, 1);
+      } else if (row.hasGithub) githubOnly++;
+      else otherMeasured++;
     }
+    if (calendarDays) longestGap = Math.max(longestGap, calendarLength(nextLogDay, lastDate));
 
     const fieldCompleteness = ALL_FIELDS.map((key) => {
       const def = FIELD_BY_KEY[key];
@@ -519,9 +519,9 @@ export const getDataQuality = query({
       return {
         key,
         label: def.label,
-        source: def.source,
+        source: observedSource(data, key),
         present,
-        completeness: allDates.length === 0 ? 0 : present / allDates.length,
+        completeness: calendarDays === 0 ? 0 : present / calendarDays,
       };
     });
 
@@ -588,10 +588,10 @@ export const getDataQuality = query({
                 (cleaned.additionsRaw + cleaned.deletionsRaw),
       },
       totalDays: data.length,
-      calendarDays: allDates.length,
+      calendarDays,
       firstDate,
       lastDate,
-      coverage: { both, selfOnly, githubOnly, missing },
+      coverage: { both, selfOnly, githubOnly, otherMeasured, missing },
       seededDays: data.filter((r) => r.isSeeded).length,
       outliers: outliers.sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25),
       fieldCompleteness,
@@ -604,7 +604,7 @@ export const getDataQuality = query({
 // --- headline numbers ----------------------------------------------------
 
 export const getSummaryStats = query({
-  args: { days: v.optional(v.number()) },
+  args: { days: v.optional(v.number()), refreshDay: v.optional(v.string()) },
   handler: async (ctx, { days = 7 }) => {
     const userId = await requireUserId(ctx);
     if (!userId) return null;

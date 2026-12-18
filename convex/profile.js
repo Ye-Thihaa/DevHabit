@@ -1,3 +1,4 @@
+import { localDay } from "./lib/localDay";
 import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
@@ -70,7 +71,7 @@ function bucketOf(language) {
 }
 
 async function loadWakatimeWindow(ctx, userId, days) {
-  const endDate = new Date().toISOString().slice(0, 10);
+  const endDate = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
   const startDate = shiftDateString(endDate, -(days - 1));
   const rows = await ctx.db
     .query("wakatimeDaily")
@@ -353,7 +354,7 @@ export const getProductivityIndex = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay((await ctx.db.get(userId))?.timezoneOffsetMinutes);
     const recentStart = shiftDateString(today, -(PRODUCTIVITY_WINDOW_DAYS - 1));
     const priorEnd = shiftDateString(recentStart, -1);
     const priorStart = shiftDateString(priorEnd, -(PRODUCTIVITY_WINDOW_DAYS - 1));

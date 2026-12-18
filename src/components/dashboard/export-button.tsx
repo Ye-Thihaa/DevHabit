@@ -1,3 +1,4 @@
+import { todayStr } from "@/lib/dates";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { useConvex } from "convex/react";
@@ -39,7 +40,7 @@ export function ExportButton() {
         rows as unknown as Record<string, unknown>[],
         COLUMNS as unknown as readonly { key: string; header: string }[],
       );
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayStr();
       downloadCsv(`devhabit-${today}.csv`, csv);
     } catch {
       toast.error("Could not export your data. Please try again.");

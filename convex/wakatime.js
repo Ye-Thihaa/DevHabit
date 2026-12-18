@@ -1,3 +1,5 @@
+import { localDay } from "./lib/localDay";
+import { shiftDateString } from "./lib/stats.js";
 import { action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
@@ -78,7 +80,12 @@ async function fetchDurationBlocks(accessToken, date) {
 
 export const currentCredentials = internalQuery({
   args: {},
-  returns: v.object({ userId: v.id("users"), accessToken: v.string(), revision: v.number() }),
+  returns: v.object({
+    userId: v.id("users"),
+    accessToken: v.string(),
+    timezoneOffsetMinutes: v.optional(v.number()),
+    revision: v.number(),
+  }),
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new ConvexError("Not signed in");
@@ -91,6 +98,7 @@ export const currentCredentials = internalQuery({
     return {
       userId,
       accessToken: user.wakatimeApiKey,
+      timezoneOffsetMinutes: user.timezoneOffsetMinutes,
       revision: user.connectionRevisions?.wakatime ?? 0,
     };
   },
@@ -99,15 +107,20 @@ export const currentCredentials = internalQuery({
 // Shared by the user-triggered action below and the cron-triggered bulk sync
 // in syncAllConnectedUsers, so "click the button" and "runs automatically"
 // are exactly the same code path.
-async function performSync(ctx, userId, accessToken, days, recordLog = true, revision = 0) {
+async function performSync(
+  ctx,
+  { userId, accessToken, revision, timezoneOffsetMinutes },
+  days,
+  recordLog = true,
+) {
   return withConnectionHealth(
     ctx,
     userId,
     "wakatime",
     async () => {
       const span = Math.min(Math.max(Math.floor(days), 1), MAX_WAKATIME_SYNC_DAYS);
-      const endDate = new Date().toISOString().slice(0, 10);
-      const startDate = new Date(Date.now() - (span - 1) * 86_400_000).toISOString().slice(0, 10);
+      const endDate = localDay(timezoneOffsetMinutes);
+      const startDate = shiftDateString(endDate, 1 - span);
 
       const url = `${WAKATIME_SUMMARIES_URL}?start=${startDate}&end=${endDate}`;
       let payload;
@@ -205,11 +218,8 @@ export const syncRecent = action({
     recordLog: v.optional(v.boolean()),
   },
   handler: async (ctx, { days = 30, recordLog = true }) => {
-    const { userId, accessToken, revision } = await ctx.runQuery(
-      internal.wakatime.currentCredentials,
-      {},
-    );
-    return performSync(ctx, userId, accessToken, days, recordLog, revision);
+    const credentials = await ctx.runQuery(internal.wakatime.currentCredentials, {});
+    return performSync(ctx, credentials, days, recordLog);
   },
 });
 
@@ -232,6 +242,7 @@ export const listConnectedUserIds = internalQuery({
       .map((u) => ({
         userId: u._id,
         accessToken: u.wakatimeApiKey,
+        timezoneOffsetMinutes: u.timezoneOffsetMinutes,
         revision: u.connectionRevisions?.wakatime ?? 0,
       }));
   },
@@ -241,9 +252,9 @@ export const syncAllConnectedUsers = internalAction({
   args: {},
   handler: async (ctx) => {
     const connected = await ctx.runQuery(internal.wakatime.listConnectedUserIds, {});
-    for (const { userId, accessToken, revision } of connected) {
+    for (const credentials of connected) {
       try {
-        await performSync(ctx, userId, accessToken, AUTO_SYNC_LOOKBACK_DAYS, true, revision);
+        await performSync(ctx, credentials, AUTO_SYNC_LOOKBACK_DAYS);
       } catch {
         // performSync already recorded the failed run in syncRuns; one
         // user's bad key/outage shouldn't stop the rest of the batch.

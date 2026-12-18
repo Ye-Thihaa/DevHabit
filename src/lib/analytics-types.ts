@@ -8,6 +8,8 @@
 
 import type { FieldKey, FieldSource } from "@/lib/fields";
 
+type ObservedSource = FieldSource | "leetcode" | "mixed";
+
 export type CorrelationCell = {
   r: number | null;
   n: number;
@@ -18,7 +20,7 @@ export type CorrelationCell = {
 
 export type CorrelationMatrix = {
   matrix: Record<string, Record<string, CorrelationCell>>;
-  fields: { key: FieldKey; label: string; source: FieldSource }[];
+  fields: { key: FieldKey; label: string; source: ObservedSource }[];
   totalDays: number;
   minPairs: number;
 };
@@ -45,7 +47,7 @@ export type LaggedCorrelations = {
 export type DescriptiveRow = {
   key: FieldKey;
   label: string;
-  source: FieldSource;
+  source: ObservedSource;
   unit: string | null;
   n: number;
   mean: number | null;
@@ -72,6 +74,7 @@ export type DatasetRow = {
   isSeeded: boolean;
   githubDetailLevel: "calendar" | "detailed" | "migrated" | null;
   codingHoursSource: "wakatime" | "self" | null;
+  seededSources?: Record<"self" | "github" | "wakatime" | "leetcode" | "burnout", boolean>;
   problemsSolvedSource: "leetcode" | "self" | null;
   commitsByBucket: {
     night: number;
@@ -103,7 +106,13 @@ export type DataQuality = {
   calendarDays: number;
   firstDate?: string;
   lastDate?: string;
-  coverage: { both: number; selfOnly: number; githubOnly: number; missing: number };
+  coverage: {
+    both: number;
+    selfOnly: number;
+    githubOnly: number;
+    otherMeasured?: number;
+    missing: number;
+  };
   seededDays: number;
   outliers: {
     date: string;
@@ -116,7 +125,7 @@ export type DataQuality = {
   fieldCompleteness: {
     key: FieldKey;
     label: string;
-    source: FieldSource;
+    source: ObservedSource;
     present: number;
     completeness: number;
   }[];

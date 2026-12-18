@@ -1,3 +1,4 @@
+import { useTimezoneSync } from "@/hooks/use-timezone-sync";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useConvexAuth } from "@convex-dev/auth/react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -413,7 +414,14 @@ function TeamRosterCard({ teamId }: { teamId: string }) {
 }
 
 function MemberOverviewCard({ teamId }: { teamId: string }) {
-  const overview = useQuery(api.teams.getTeamOverview, { teamId: teamId as never });
+  const refreshDay = useTimezoneSync();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const overview = useQuery(api.teams.getTeamOverview, {
+    teamId: teamId as never,
+    cursor: cursors.at(-1),
+    refreshDay,
+  });
+  const nextCursor = overview?.nextCursor;
 
   return (
     <Card
@@ -493,6 +501,25 @@ function MemberOverviewCard({ teamId }: { teamId: string }) {
             </p>
           )}
         </div>
+      )}
+      {overview && (cursors.length > 0 || nextCursor) && (
+        <nav aria-label="Member overview pages" className="mt-3 flex items-center gap-3">
+          <Button
+            variant="outline"
+            disabled={!cursors.length}
+            onClick={() => setCursors(cursors.slice(0, -1))}
+          >
+            Previous
+          </Button>
+          <span aria-live="polite">Page {cursors.length + 1}</span>
+          <Button
+            variant="outline"
+            disabled={!nextCursor}
+            onClick={() => nextCursor && setCursors([...cursors, nextCursor])}
+          >
+            Next
+          </Button>
+        </nav>
       )}
     </Card>
   );
@@ -653,7 +680,7 @@ function TeamPage() {
             </TabsContent>
             <TabsContent value="activity" className="space-y-5">
               {isPm ? (
-                <MemberOverviewCard teamId={activeTeam.teamId} />
+                <MemberOverviewCard key={activeTeam.teamId} teamId={activeTeam.teamId} />
               ) : (
                 <Card
                   title="Team activity"

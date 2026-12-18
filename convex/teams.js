@@ -1,3 +1,4 @@
+import { localDay } from "./lib/localDay";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
@@ -49,8 +50,7 @@ async function requireUserId(ctx) {
 async function requireTeamMembership(ctx, teamId, userId) {
   const membership = await ctx.db
     .query("teamMembers")
-    .withIndex("by_team", (q) => q.eq("teamId", teamId))
-    .filter((q) => q.eq(q.field("userId"), userId))
+    .withIndex("by_team_and_user", (q) => q.eq("teamId", teamId).eq("userId", userId))
     .unique();
   if (!membership || membership.status !== "active") {
     throw new ConvexError("You are not a member of this team");
@@ -497,19 +497,44 @@ async function measuredActivity(ctx, userId, startDate, endDate, repoShortName) 
 // the fields it must not return — burnoutRisk's score/components are
 // computed and then discarded here, not filtered client-side.
 export const getTeamOverview = query({
-  args: { teamId: v.id("teams") },
-  handler: async (ctx, { teamId }) => {
-    await requireTeamPm(ctx, teamId);
-    const team = await ctx.db.get(teamId);
+  args: {
+    teamId: v.id("teams"),
+    cursor: v.optional(v.string()),
+    refreshDay: v.optional(v.string()),
+  },
+  returns: v.object({
+    windowDays: v.number(),
+    startDate: v.string(),
+    endDate: v.string(),
+    repoShortName: v.union(v.string(), v.null()),
+    nextCursor: v.union(v.string(), v.null()),
+    members: v.array(
+      v.object({
+        email: v.string(),
+        githubLogin: v.union(v.string(), v.null()),
+        commits: v.number(),
+        reviews: v.number(),
+        codingHours: v.number(),
+        hasMeasuredTime: v.boolean(),
+        daysActive: v.number(),
+        codingHoursScope: v.union(v.literal("repo"), v.literal("all")),
+        burnoutLevel: v.union(v.literal("low"), v.literal("moderate"), v.literal("high"), v.null()),
+      }),
+    ),
+  }),
+  handler: async (ctx, { teamId, cursor }) => {
+    const { userId } = await requireTeamPm(ctx, teamId);
+    const [team, pm, page] = await Promise.all([
+      ctx.db.get(teamId),
+      ctx.db.get(userId),
+      ctx.db
+        .query("teamMembers")
+        .withIndex("by_team_and_status", (q) => q.eq("teamId", teamId).eq("status", "active"))
+        .paginate({ numItems: 25, cursor: cursor ?? null }),
+    ]);
     const repoShortName = team?.githubRepoFullName?.split("/").pop() ?? null;
-
-    const members = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", teamId))
-      .filter((q) => q.eq(q.field("status"), "active"))
-      .collect();
-
-    const endDate = new Date().toISOString().slice(0, 10);
+    const members = page.page;
+    const endDate = localDay(pm?.timezoneOffsetMinutes);
     const startDate = shiftDateString(endDate, -(TEAM_OVERVIEW_WINDOW_DAYS - 1));
 
     const rows = await Promise.all(
@@ -536,6 +561,7 @@ export const getTeamOverview = query({
       endDate,
       repoShortName,
       members: rows,
+      nextCursor: page.isDone ? null : page.continueCursor,
     };
   },
 });
